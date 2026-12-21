@@ -4,14 +4,14 @@ window.KayhiArt = (() => {
   const gymImg = new Image();
   let gymImgReady = false;
   gymImg.onload = () => { gymImgReady = true; };
-  gymImg.src = "assets/gym-backdrop.jpg";
+  gymImg.src = "assets/gym-backdrop.jpg?v=3";
 
   const spriteSpecs = {
-    homeSet: "assets/sprites/shane-home-set.png",
-    homeJump: "assets/sprites/shane-home-jump.png",
-    awaySet: "assets/sprites/shane-away-set.png",
-    awayJump: "assets/sprites/shane-away-jump.png",
-    defender: "assets/sprites/defender-contest.png"
+    homeSet: "assets/sprites/shane-home-set.png?v=3",
+    homeJump: "assets/sprites/shane-home-jump.png?v=3",
+    awaySet: "assets/sprites/shane-away-set.png?v=3",
+    awayJump: "assets/sprites/shane-away-jump.png?v=3",
+    defender: "assets/sprites/defender-contest.png?v=3"
   };
 
   const sprites = {};
