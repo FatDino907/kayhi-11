@@ -1,11 +1,147 @@
-// Rich Painterly Canvas & SVG Artwork Engine for Kayhi #11: King of the Arc
+// Rich Painterly Canvas, Illustrated Sprite & SVG Artwork Engine for Kayhi #11: King of the Arc
 window.KayhiArt = (() => {
+  // ===== IMAGE ASSETS =====
   const gymImg = new Image();
   let gymImgReady = false;
   gymImg.onload = () => { gymImgReady = true; };
   gymImg.src = "assets/gym-backdrop.jpg";
 
-  // Pre-seed deterministic crowd members for non-photo away gyms so they don't flicker
+  const spriteSpecs = {
+    homeSet: "assets/sprites/shane-home-set.png",
+    homeJump: "assets/sprites/shane-home-jump.png",
+    awaySet: "assets/sprites/shane-away-set.png",
+    awayJump: "assets/sprites/shane-away-jump.png",
+    defender: "assets/sprites/defender-contest.png"
+  };
+
+  const sprites = {};
+  Object.entries(spriteSpecs).forEach(([key, src]) => {
+    const img = new Image();
+    img.src = src;
+    sprites[key] = img;
+  });
+
+  // Cache for dynamically sneaker-tinted Shane sprites (preserves all painterly shading & laces!)
+  const tintedCache = new Map();
+
+  function getTintedShaneSprite(spriteKey, kick) {
+    const img = sprites[spriteKey];
+    if (!img || !img.complete || img.naturalWidth === 0) return null;
+    const cacheKey = `${spriteKey}_${kick.id}`;
+    if (tintedCache.has(cacheKey)) return tintedCache.get(cacheKey);
+
+    const w = img.naturalWidth;
+    const h = img.naturalHeight;
+    const off = document.createElement("canvas");
+    off.width = w;
+    off.height = h;
+    const octx = off.getContext("2d");
+
+    // 1. Draw full painterly sprite
+    octx.drawImage(img, 0, 0);
+
+    // 2. Build sneaker tint layer strictly in the shoe zone (bottom ~16% of sprite)
+    //    masked to the sprite's own alpha so it never bleeds outside the sneaker silhouette!
+    const shoeTopY = Math.round(h * (spriteKey.includes("Jump") ? 0.835 : 0.845));
+    const tint = document.createElement("canvas");
+    tint.width = w;
+    tint.height = h;
+    const tctx = tint.getContext("2d");
+    tctx.drawImage(img, 0, 0);
+
+    tctx.globalCompositeOperation = "source-atop";
+    const shoeGrad = tctx.createLinearGradient(0, shoeTopY, 0, h);
+    shoeGrad.addColorStop(0, kick.upper);
+    shoeGrad.addColorStop(0.58, kick.upperDark);
+    shoeGrad.addColorStop(0.78, kick.overlay);
+    shoeGrad.addColorStop(1, kick.sole);
+    tctx.fillStyle = shoeGrad;
+    tctx.fillRect(0, shoeTopY, w, h - shoeTopY);
+
+    // Subtle colored air-unit / midsole glow strip
+    tctx.fillStyle = kick.airUnit;
+    tctx.globalAlpha = 0.55;
+    tctx.fillRect(0, Math.round(h * 0.93), w, Math.round(h * 0.035));
+
+    // Composite tinted shoes back onto sprite using multiply + slight color pass so painterly folds stay razor-sharp
+    octx.save();
+    octx.beginPath();
+    octx.rect(0, shoeTopY, w, h - shoeTopY);
+    octx.clip();
+    octx.globalCompositeOperation = "multiply";
+    octx.globalAlpha = 0.86;
+    octx.drawImage(tint, 0, 0);
+
+    octx.globalCompositeOperation = "source-atop";
+    octx.globalAlpha = 0.16;
+    octx.fillStyle = kick.glow;
+    octx.fillRect(0, shoeTopY, w, h - shoeTopY);
+    octx.restore();
+
+    tintedCache.set(cacheKey, off);
+    return off;
+  }
+
+  // ===== HIGH-DETAIL OFFSCREEN MAPLE WOOD-GRAIN TEXTURE CACHE =====
+  const woodPatternCache = new Map();
+  function getWoodTexture(court) {
+    if (woodPatternCache.has(court.id)) return woodPatternCache.get(court.id);
+    const c = court.colors;
+    const tw = 512;
+    const th = 512;
+    const off = document.createElement("canvas");
+    off.width = tw;
+    off.height = th;
+    const wctx = off.getContext("2d");
+
+    // Base honey-maple tone
+    wctx.fillStyle = c.woodMid;
+    wctx.fillRect(0, 0, tw, th);
+
+    // Varied maple hardwood strip planks with subtle organic grain fibers
+    const plankW = 32;
+    const tones = [c.woodLight, c.woodMid, c.woodDark, "#cf9149", "#b7742d", "#dfa65e"];
+    let seed = 1337;
+    const rand = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+
+    for (let x = 0; x < tw; x += plankW) {
+      let y = -Math.floor(rand() * 90);
+      while (y < th) {
+        const len = 110 + Math.floor(rand() * 140);
+        const tone = tones[Math.floor(rand() * tones.length)];
+        wctx.fillStyle = tone;
+        wctx.fillRect(x, y, plankW, len);
+
+        // Subtle plank-to-plank lightness variation
+        wctx.fillStyle = rand() > 0.5 ? `rgba(255,235,190,${0.04 + rand() * 0.08})` : `rgba(80,36,8,${0.04 + rand() * 0.08})`;
+        wctx.fillRect(x, y, plankW, len);
+
+        // Fine vertical wood-grain fibers inside each maple plank
+        for (let g = 0; g < 5; g++) {
+          const gx = x + 3 + rand() * (plankW - 6);
+          wctx.strokeStyle = rand() > 0.5 ? "rgba(92, 46, 12, 0.14)" : "rgba(255, 232, 184, 0.11)";
+          wctx.lineWidth = 0.8 + rand() * 1.1;
+          wctx.beginPath();
+          wctx.moveTo(gx, y);
+          wctx.bezierCurveTo(gx + (rand() - 0.5) * 4, y + len * 0.35, gx + (rand() - 0.5) * 4, y + len * 0.7, gx, y + len);
+          wctx.stroke();
+        }
+
+        // Crisp dark end-joint seam
+        wctx.fillStyle = "rgba(68, 30, 6, 0.28)";
+        wctx.fillRect(x, y + len - 1, plankW, 1.3);
+        y += len;
+      }
+      // Vertical plank seam
+      wctx.fillStyle = "rgba(72, 32, 8, 0.22)";
+      wctx.fillRect(x, 0, 1.2, th);
+    }
+
+    woodPatternCache.set(court.id, off);
+    return off;
+  }
+
+  // Pre-seed deterministic crowd members for away gyms
   const crowdSeeds = [];
   for (let i = 0; i < 160; i++) {
     crowdSeeds.push({
@@ -37,7 +173,6 @@ window.KayhiArt = (() => {
     const c = court.colors;
 
     if (court.usePhotoBackdrop && gymImgReady) {
-      // Composite the painterly Clarke Cochrane Gymnasium backdrop with smooth parallax
       const imgAspect = gymImg.naturalWidth / gymImg.naturalHeight;
       const targetH = horizonY * 1.14;
       const targetW = Math.max(W * 1.18, targetH * imgAspect);
@@ -52,7 +187,6 @@ window.KayhiArt = (() => {
       ctx.clip();
       ctx.drawImage(gymImg, dx, dy, targetW, drawH);
 
-      // Warm stadium light atmosphere + depth glaze
       const topGlow = ctx.createLinearGradient(0, 0, 0, horizonY);
       topGlow.addColorStop(0, "rgba(255, 226, 160, 0.10)");
       topGlow.addColorStop(0.55, "rgba(20, 8, 12, 0.08)");
@@ -60,7 +194,6 @@ window.KayhiArt = (() => {
       ctx.fillStyle = topGlow;
       ctx.fillRect(0, 0, W, horizonY);
 
-      // Subtle excited arena flash when scoring / on fire
       if (crowdExcitement > 0.05) {
         ctx.fillStyle = `rgba(245, 185, 34, ${Math.min(0.18, crowdExcitement * 0.14)})`;
         ctx.fillRect(0, 0, W, horizonY);
@@ -70,19 +203,18 @@ window.KayhiArt = (() => {
       drawCustomGymBackdrop(ctx, W, H, horizonY, court, camX, crowdExcitement, time);
     }
 
-    // Rich padded baseline wall separating bleachers from hardwood floor
+    // Rich leather-padded baseline wall separating bleachers from hardwood floor
     const wallH = Math.max(22, H * 0.036);
     const padGrad = ctx.createLinearGradient(0, horizonY - wallH, 0, horizonY);
     padGrad.addColorStop(0, c.padColor);
-    padGrad.addColorStop(0.5, c.primary);
-    padGrad.addColorStop(1, "#14080b");
+    padGrad.addColorStop(0.55, c.primary);
+    padGrad.addColorStop(1, "#120609");
     ctx.fillStyle = padGrad;
     ctx.fillRect(0, horizonY - wallH, W, wallH + 2);
 
-    // Padded wall vertical cushion seams
-    ctx.strokeStyle = "rgba(0,0,0,0.28)";
-    ctx.lineWidth = 1.2;
-    const segW = Math.max(36, W / 18);
+    ctx.strokeStyle = "rgba(0,0,0,0.3)";
+    ctx.lineWidth = 1.4;
+    const segW = Math.max(38, W / 18);
     const shift = (-camX * 60) % segW;
     for (let x = shift - segW; x < W + segW; x += segW) {
       ctx.beginPath();
@@ -90,8 +222,6 @@ window.KayhiArt = (() => {
       ctx.lineTo(x, horizonY);
       ctx.stroke();
     }
-
-    // Top gold/white trim stripe along padding
     ctx.fillStyle = c.secondary;
     ctx.fillRect(0, horizonY - wallH, W, 3);
   }
@@ -100,7 +230,6 @@ window.KayhiArt = (() => {
     const c = court.colors;
     const pan = -camX * W * 0.12;
 
-    // 1. Ceiling & upper gym wall
     const wallGrad = ctx.createLinearGradient(0, 0, 0, horizonY);
     wallGrad.addColorStop(0, c.wallTop);
     wallGrad.addColorStop(0.45, c.wallMid);
@@ -108,7 +237,6 @@ window.KayhiArt = (() => {
     ctx.fillStyle = wallGrad;
     ctx.fillRect(0, 0, W, horizonY);
 
-    // Architectural ceiling trusses
     ctx.strokeStyle = "rgba(0, 0, 0, 0.35)";
     ctx.lineWidth = 3;
     for (let i = -1; i <= 7; i++) {
@@ -119,14 +247,12 @@ window.KayhiArt = (() => {
       ctx.stroke();
     }
 
-    // Overhead glowing gym lights + volumetric light beams
-    const lightCount = 5;
-    for (let i = 0; i < lightCount; i++) {
+    for (let i = 0; i < 5; i++) {
       const lx = W * (0.14 + i * 0.18) + pan * 0.35;
       const ly = horizonY * 0.09;
       const beam = ctx.createRadialGradient(lx, ly, 4, lx, ly + 40, W * 0.22);
-      beam.addColorStop(0, "rgba(255, 245, 210, 0.42)");
-      beam.addColorStop(0.35, "rgba(255, 224, 150, 0.11)");
+      beam.addColorStop(0, "rgba(255, 245, 210, 0.44)");
+      beam.addColorStop(0.35, "rgba(255, 224, 150, 0.12)");
       beam.addColorStop(1, "rgba(255, 224, 150, 0)");
       ctx.fillStyle = beam;
       ctx.beginPath();
@@ -139,9 +265,7 @@ window.KayhiArt = (() => {
       ctx.fill();
     }
 
-    // 2. State Champs Boards & Special Landmarks (Juneau George Houston Gymnasium!)
     if (court.specialLandmark === "george_houston") {
-      // Iconic wooden balcony fascia across upper wall
       const balY = horizonY * 0.26;
       const balH = horizonY * 0.15;
       const woodGrad = ctx.createLinearGradient(0, balY, 0, balY + balH);
@@ -154,7 +278,6 @@ window.KayhiArt = (() => {
       ctx.fillRect(0, balY, W, 4);
       ctx.fillRect(0, balY + balH - 4, W, 4);
 
-      // Bold GEORGE HOUSTON GYMNASIUM sign
       ctx.save();
       ctx.font = `700 ${Math.max(15, Math.min(30, W * 0.032))}px 'Oswald', sans-serif`;
       ctx.textAlign = "center";
@@ -164,12 +287,10 @@ window.KayhiArt = (() => {
       ctx.fillStyle = "#faf6ef";
       ctx.fillText("GEORGE HOUSTON GYMNASIUM", W * 0.5 + pan * 0.5, balY + balH * 0.52);
 
-      // Red bear paw prints flanking the sign
       drawBearPaw(ctx, W * 0.16 + pan * 0.5, balY + balH * 0.5, Math.min(18, balH * 0.38), "#dc2626");
       drawBearPaw(ctx, W * 0.84 + pan * 0.5, balY + balH * 0.5, Math.min(18, balH * 0.38), "#dc2626");
       ctx.restore();
     } else {
-      // Championship boards & hanging pennants
       const bw = Math.min(130, W * 0.19);
       const bh = horizonY * 0.32;
       const bxStart = W * 0.5 - bw * 1.6 + pan * 0.45;
@@ -193,8 +314,6 @@ window.KayhiArt = (() => {
           ctx.fillRect(bx + bw * 0.24, by + bh * (0.46 + r * 0.12), bw * 0.52, 2.5);
         }
       }
-
-      // Hanging team pennants on right side
       for (let p = 0; p < 3; p++) {
         const px = W * 0.8 + p * 36 + pan * 0.45;
         const py = horizonY * 0.12;
@@ -213,7 +332,6 @@ window.KayhiArt = (() => {
       }
     }
 
-    // 3. Multi-tiered Wooden Bleachers
     const bleacherTop = horizonY * 0.45;
     const rows = 5;
     const rowH = (horizonY - bleacherTop) / rows;
@@ -229,7 +347,6 @@ window.KayhiArt = (() => {
       ctx.fillRect(0, ry + rowH - 3, W, 3);
     }
 
-    // 4. Layered Cheering Fans
     for (let i = 0; i < crowdSeeds.length; i++) {
       const s = crowdSeeds[i];
       const fx = ((s.x * 1.24 - 0.12) * W) + pan * (0.55 + s.row * 0.08);
@@ -244,19 +361,15 @@ window.KayhiArt = (() => {
         s.colorType === 1 ? c.accent :
         s.colorType === 2 ? c.secondary : "#27272a";
 
-      // Torso
       ctx.fillStyle = shirtColor;
       ctx.beginPath();
       ctx.ellipse(fx, fy, 9 * scale, 11 * scale, 0, Math.PI, 0);
       ctx.fill();
-
-      // Head
       ctx.fillStyle = s.colorType % 2 === 0 ? "#e7bfa0" : "#c89672";
       ctx.beginPath();
       ctx.arc(fx, fy - 13 * scale, 4.6 * scale, 0, Math.PI * 2);
       ctx.fill();
 
-      // Raised cheering arms or pom-poms on excitement
       if (s.hasPom || crowdExcitement > 0.25) {
         ctx.strokeStyle = shirtColor;
         ctx.lineWidth = 2.4 * scale;
@@ -277,7 +390,6 @@ window.KayhiArt = (() => {
       }
     }
 
-    // 5. Hand-Painted Spirit Banners along the bleacher railing
     const bannerY = bleacherTop - 10;
     const bannerW = Math.min(180, W * 0.22);
     const bannerH = Math.max(26, horizonY * 0.11);
@@ -319,13 +431,12 @@ window.KayhiArt = (() => {
     ctx.beginPath();
     ctx.ellipse(x, y + r * 0.22, r * 0.55, r * 0.42, 0, 0, Math.PI * 2);
     ctx.fill();
-    const toes = [
+    [
       { dx: -0.58, dy: -0.25 },
       { dx: -0.22, dy: -0.52 },
       { dx: 0.22, dy: -0.52 },
       { dx: 0.58, dy: -0.25 }
-    ];
-    toes.forEach((t) => {
+    ].forEach((t) => {
       ctx.beginPath();
       ctx.ellipse(x + t.dx * r, y + t.dy * r, r * 0.18, r * 0.25, t.dx * 0.4, 0, Math.PI * 2);
       ctx.fill();
@@ -333,38 +444,33 @@ window.KayhiArt = (() => {
     ctx.restore();
   }
 
-  // ===== 2. GLOSSY 2.5D PERSPECTIVE HARDWOOD COURT =====
+  // ===== 2. GLOSSY VARNISHED 2.5D MAPLE HARDWOOD COURT + REAL REFLECTIONS =====
   function drawCourt(ctx, W, H, horizonY, court, camX) {
     const c = court.colors;
     const courtH = H - horizonY;
     const vpX = W * 0.5 - camX * W * 0.28;
 
-    // Base honey-maple gradient
-    const floorGrad = ctx.createLinearGradient(0, horizonY, 0, H);
-    floorGrad.addColorStop(0, c.woodDark);
-    floorGrad.addColorStop(0.28, c.woodMid);
-    floorGrad.addColorStop(0.75, c.woodLight);
-    floorGrad.addColorStop(1, c.woodMid);
-    ctx.fillStyle = floorGrad;
-    ctx.fillRect(0, horizonY, W, courtH);
+    // 1. Tile real organic maple wood-grain texture across floor with perspective depth shading
+    const woodTex = getWoodTexture(court);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, horizonY, W, courtH);
+    ctx.clip();
 
-    // Perspective hardwood floorboards
-    const boardCount = 28;
+    const pat = ctx.createPattern(woodTex, "repeat");
+    ctx.save();
+    ctx.translate(vpX, horizonY);
+    ctx.scale(1.15, 0.72);
+    ctx.fillStyle = pat;
+    ctx.fillRect(-W * 1.4, 0, W * 2.8, courtH * 1.6);
+    ctx.restore();
+
+    // Subtle perspective plank convergence lines overlaid on real wood grain
+    const boardCount = 24;
     for (let i = -boardCount; i <= boardCount; i++) {
-      const topX = vpX + i * (W * 0.036);
-      const botX = vpX + i * (W * 0.105);
-      ctx.fillStyle =
-        Math.abs(i) % 3 === 0 ? "rgba(255, 232, 185, 0.09)" :
-        Math.abs(i) % 3 === 1 ? "rgba(95, 48, 12, 0.09)" : "rgba(0,0,0,0)";
-      ctx.beginPath();
-      ctx.moveTo(topX, horizonY);
-      ctx.lineTo(topX + W * 0.036, horizonY);
-      ctx.lineTo(botX + W * 0.105, H);
-      ctx.lineTo(botX, H);
-      ctx.closePath();
-      ctx.fill();
-
-      ctx.strokeStyle = "rgba(88, 42, 10, 0.16)";
+      const topX = vpX + i * (W * 0.042);
+      const botX = vpX + i * (W * 0.115);
+      ctx.strokeStyle = "rgba(74, 34, 8, 0.18)";
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(topX, horizonY);
@@ -372,17 +478,14 @@ window.KayhiArt = (() => {
       ctx.stroke();
     }
 
-    // Horizontal plank cross-seams
-    for (let r = 1; r <= 12; r++) {
-      const t = Math.pow(r / 12, 1.55);
-      const y = horizonY + t * courtH;
-      ctx.strokeStyle = `rgba(90, 44, 10, ${0.08 + t * 0.12})`;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(W, y);
-      ctx.stroke();
-    }
+    // Warm depth gradient from horizon to foreground
+    const depthGrad = ctx.createLinearGradient(0, horizonY, 0, H);
+    depthGrad.addColorStop(0, "rgba(42, 18, 6, 0.36)");
+    depthGrad.addColorStop(0.22, "rgba(180, 110, 40, 0.06)");
+    depthGrad.addColorStop(0.75, "rgba(255, 224, 158, 0.08)");
+    depthGrad.addColorStop(1, "rgba(45, 20, 6, 0.22)");
+    ctx.fillStyle = depthGrad;
+    ctx.fillRect(0, horizonY, W, courtH);
 
     // Baseline out-of-bounds apron
     ctx.fillStyle = c.outerPaint;
@@ -390,7 +493,7 @@ window.KayhiArt = (() => {
     ctx.fillStyle = c.lineColor;
     ctx.fillRect(0, horizonY + courtH * 0.055, W, 3);
 
-    // Painted Key / Lane (Outer paint + Inner key in perspective)
+    // Painted Key / Lane (Varnished into hardwood with semi-translucent wood gloss!)
     const keyTopY = horizonY + courtH * 0.055;
     const keyBotY = horizonY + courtH * 0.44;
     const outerTopHalf = W * 0.16;
@@ -398,7 +501,8 @@ window.KayhiArt = (() => {
     const innerTopHalf = W * 0.115;
     const innerBotHalf = W * 0.185;
 
-    // Outer paint
+    ctx.save();
+    ctx.globalAlpha = 0.92;
     ctx.fillStyle = c.outerPaint;
     ctx.beginPath();
     ctx.moveTo(vpX - outerTopHalf, keyTopY);
@@ -408,8 +512,11 @@ window.KayhiArt = (() => {
     ctx.closePath();
     ctx.fill();
 
-    // Inner key (e.g. golden yellow KINGS key for Ketchikan!)
-    ctx.fillStyle = c.innerKey;
+    // Inner key with subtle varnished gradient
+    const keyGrad = ctx.createLinearGradient(0, keyTopY, 0, keyBotY);
+    keyGrad.addColorStop(0, c.innerKey);
+    keyGrad.addColorStop(1, c.innerKey);
+    ctx.fillStyle = keyGrad;
     ctx.beginPath();
     ctx.moveTo(vpX - innerTopHalf, keyTopY + 3);
     ctx.lineTo(vpX + innerTopHalf, keyTopY + 3);
@@ -417,20 +524,21 @@ window.KayhiArt = (() => {
     ctx.lineTo(vpX - innerBotHalf, keyBotY - 3);
     ctx.closePath();
     ctx.fill();
+    ctx.restore();
 
     // Bold team label painted inside the key
     ctx.save();
-    ctx.translate(vpX, (keyTopY + keyBotY) * 0.56);
-    ctx.scale(1, 0.58);
+    ctx.translate(vpX, (keyTopY + keyBotY) * 0.57);
+    ctx.scale(1, 0.56);
     ctx.font = `700 ${Math.max(24, Math.min(48, W * 0.055))}px 'Bebas Neue', 'Oswald', sans-serif`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillStyle = c.keyText;
-    ctx.globalAlpha = 0.88;
+    ctx.globalAlpha = 0.9;
     ctx.fillText(c.keyLabel, 0, 0);
     ctx.restore();
 
-    // Crisp white key outline & lane blocks
+    // Crisp white lane markings & hash blocks
     ctx.strokeStyle = c.lineColor;
     ctx.lineWidth = 3;
     ctx.beginPath();
@@ -440,7 +548,7 @@ window.KayhiArt = (() => {
     ctx.lineTo(vpX + outerTopHalf, keyTopY);
     ctx.stroke();
 
-    // Free throw circle
+    // Free-throw circle
     ctx.beginPath();
     ctx.ellipse(vpX, keyBotY, innerBotHalf * 0.92, courtH * 0.085, 0, 0, Math.PI * 2);
     ctx.stroke();
@@ -451,55 +559,143 @@ window.KayhiArt = (() => {
     ctx.ellipse(vpX, keyTopY + courtH * 0.12, W * 0.46, courtH * 0.56, 0, 0.1, Math.PI - 0.1);
     ctx.stroke();
 
-    // Center-court emblem peeking near bottom foreground!
-    drawCenterMotif(ctx, vpX, H - courtH * 0.07, Math.min(W * 0.16, 120), court);
+    // Detailed Painted Center-Court Crest (King Salmon for Ketchikan!)
+    drawCenterMotif(ctx, vpX, H - courtH * 0.065, Math.min(W * 0.17, 132), court);
 
-    // Glossy overhead stadium light reflections on varnished maple floor
-    const gloss = ctx.createRadialGradient(vpX, horizonY + courtH * 0.25, 10, vpX, horizonY + courtH * 0.35, W * 0.55);
-    gloss.addColorStop(0, "rgba(255, 245, 215, 0.22)");
-    gloss.addColorStop(0.5, "rgba(255, 230, 175, 0.07)");
-    gloss.addColorStop(1, "rgba(255, 220, 150, 0)");
-    ctx.fillStyle = gloss;
-    ctx.fillRect(0, horizonY, W, courtH);
+    // ===== GLOSSY VARNISH SPECULAR REFLECTIONS (Matches real Clarke Cochrane Gym photos!) =====
+    // Soft mirrored reflection of the hoop stanchion & backboard on the polished paint
+    const hoopReflX = W * 0.5 - camX * W * 0.14;
+    const hoopRefl = ctx.createLinearGradient(hoopReflX, horizonY, hoopReflX, horizonY + courtH * 0.34);
+    hoopRefl.addColorStop(0, "rgba(255, 240, 200, 0.24)");
+    hoopRefl.addColorStop(0.5, "rgba(255, 232, 180, 0.09)");
+    hoopRefl.addColorStop(1, "rgba(255, 232, 180, 0)");
+    ctx.fillStyle = hoopRefl;
+    ctx.fillRect(hoopReflX - 42, horizonY, 84, courtH * 0.34);
+
+    // Multiple overhead gym ceiling light gloss pools across the maple floor
+    const lightSpots = [-0.34, 0, 0.34];
+    lightSpots.forEach((off) => {
+      const sx = vpX + off * W * 0.65;
+      const sy = horizonY + courtH * 0.38;
+      const pool = ctx.createRadialGradient(sx, sy, 8, sx, sy, W * 0.28);
+      pool.addColorStop(0, "rgba(255, 248, 224, 0.22)");
+      pool.addColorStop(0.45, "rgba(255, 232, 175, 0.08)");
+      pool.addColorStop(1, "rgba(255, 225, 155, 0)");
+      ctx.fillStyle = pool;
+      ctx.beginPath();
+      ctx.ellipse(sx, sy, W * 0.26, courtH * 0.32, 0, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // Soft bleacher/banner warm tint reflection near baseline
+    const baseRefl = ctx.createLinearGradient(0, horizonY, 0, horizonY + courtH * 0.18);
+    baseRefl.addColorStop(0, "rgba(245, 185, 34, 0.12)");
+    baseRefl.addColorStop(1, "rgba(245, 185, 34, 0)");
+    ctx.fillStyle = baseRefl;
+    ctx.fillRect(0, horizonY, W, courtH * 0.18);
+
+    ctx.restore();
   }
 
   function drawCenterMotif(ctx, cx, cy, r, court) {
     ctx.save();
     ctx.translate(cx, cy);
     ctx.scale(1, 0.42);
-    ctx.globalAlpha = 0.55;
+    ctx.globalAlpha = 0.72;
 
-    // Outer center circle
+    // Double varsity center-court ring
     ctx.strokeStyle = court.colors.primary;
-    ctx.lineWidth = 5;
+    ctx.lineWidth = 6;
     ctx.beginPath();
     ctx.arc(0, 0, r, 0, Math.PI * 2);
     ctx.stroke();
+    ctx.strokeStyle = court.colors.secondary;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.88, 0, Math.PI * 2);
+    ctx.stroke();
 
     if (court.motif === "salmon") {
-      // Golden King Salmon emblem (Clarke Cochrane Gym!)
-      ctx.fillStyle = "#e6b83a";
+      // Richly illustrated painted Golden King Salmon emblem (Clarke Cochrane Gym!)
+      // Dorsal & ventral fins
+      ctx.fillStyle = "#b45309";
       ctx.strokeStyle = "#581224";
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.moveTo(-r * 0.72, 0);
-      ctx.quadraticCurveTo(-r * 0.1, -r * 0.52, r * 0.58, -r * 0.12);
-      ctx.lineTo(r * 0.85, -r * 0.38);
-      ctx.lineTo(r * 0.72, 0);
-      ctx.lineTo(r * 0.85, r * 0.38);
-      ctx.lineTo(r * 0.58, r * 0.12);
-      ctx.quadraticCurveTo(-r * 0.1, r * 0.48, -r * 0.72, 0);
+      ctx.moveTo(-r * 0.18, -r * 0.32);
+      ctx.quadraticCurveTo(r * 0.05, -r * 0.62, r * 0.28, -r * 0.26);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
-      // Crown above salmon
-      ctx.fillStyle = "#f5b922";
+
       ctx.beginPath();
-      ctx.moveTo(-r * 0.25, -r * 0.35);
-      ctx.lineTo(-r * 0.18, -r * 0.65);
-      ctx.lineTo(0, -r * 0.46);
-      ctx.lineTo(r * 0.18, -r * 0.65);
-      ctx.lineTo(r * 0.25, -r * 0.35);
+      ctx.moveTo(-r * 0.15, r * 0.28);
+      ctx.quadraticCurveTo(r * 0.08, r * 0.54, r * 0.26, r * 0.22);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Main sculpted salmon body with metallic gold-to-bronze gradient
+      const sGrad = ctx.createLinearGradient(0, -r * 0.4, 0, r * 0.4);
+      sGrad.addColorStop(0, "#fde047");
+      sGrad.addColorStop(0.45, "#eab308");
+      sGrad.addColorStop(0.8, "#b45309");
+      sGrad.addColorStop(1, "#78350f");
+      ctx.fillStyle = sGrad;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.76, -r * 0.04);
+      ctx.bezierCurveTo(-r * 0.45, -r * 0.48, r * 0.2, -r * 0.42, r * 0.56, -r * 0.12);
+      ctx.lineTo(r * 0.86, -r * 0.38);
+      ctx.quadraticCurveTo(r * 0.74, 0, r * 0.86, r * 0.38);
+      ctx.lineTo(r * 0.56, r * 0.12);
+      ctx.bezierCurveTo(r * 0.18, r * 0.42, -r * 0.42, r * 0.44, -r * 0.76, r * 0.06);
+      ctx.quadraticCurveTo(-r * 0.64, 0, -r * 0.76, -r * 0.04);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = "#581224";
+      ctx.lineWidth = 3.2;
+      ctx.stroke();
+
+      // Gill plate curve & subtle scale hatchings
+      ctx.strokeStyle = "#581224";
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(-r * 0.36, 0, r * 0.22, -0.75, 0.75);
+      ctx.stroke();
+
+      ctx.strokeStyle = "rgba(88, 18, 36, 0.38)";
+      ctx.lineWidth = 1.4;
+      for (let s = -2; s <= 3; s++) {
+        ctx.beginPath();
+        ctx.arc(s * r * 0.12, -r * 0.06, r * 0.08, -0.6, 0.6);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(s * r * 0.12 + r * 0.05, r * 0.08, r * 0.08, -0.6, 0.6);
+        ctx.stroke();
+      }
+
+      // Fierce King Salmon eye
+      ctx.fillStyle = "#581224";
+      ctx.beginPath();
+      ctx.arc(-r * 0.54, -r * 0.08, r * 0.05, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#fef08a";
+      ctx.beginPath();
+      ctx.arc(-r * 0.55, -r * 0.09, r * 0.02, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Varsity Crown resting above the salmon
+      ctx.fillStyle = "#f5b922";
+      ctx.strokeStyle = "#581224";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.28, -r * 0.42);
+      ctx.lineTo(-r * 0.34, -r * 0.72);
+      ctx.lineTo(-r * 0.14, -r * 0.56);
+      ctx.lineTo(0, -r * 0.78);
+      ctx.lineTo(r * 0.14, -r * 0.56);
+      ctx.lineTo(r * 0.34, -r * 0.72);
+      ctx.lineTo(r * 0.28, -r * 0.42);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
@@ -541,106 +737,143 @@ window.KayhiArt = (() => {
     ctx.restore();
   }
 
-  // ===== 3. 3D GLASS BACKBOARD, LED BUZZER FRAME, RIM & ANIMATED NET =====
+  // ===== 3. BROADCAST-GRADE GLASS BACKBOARD, LED BUZZER, RIM & WOVEN NET =====
   function drawHoopBack(ctx, hoop, clockText, buzzerFlash, court) {
     const { x, y, rimR, boardW, boardH } = hoop;
     const bx = x - boardW * 0.5;
     const by = y - boardH * 0.76;
 
-    // Heavy steel ceiling/wall support stanchion behind glass
     ctx.save();
-    ctx.fillStyle = "#242428";
-    ctx.fillRect(x - 10, by - 58, 20, 62);
-    ctx.fillStyle = "#3f3f46";
-    ctx.fillRect(x - 6, by - 58, 5, 62);
-    // Support post down to baseline padding
-    ctx.fillStyle = court.colors.padColor;
-    roundRectPath(ctx, x - 14, by + boardH - 4, 28, hoop.floorY - (by + boardH) + 8, 6);
+    // Steel ceiling truss mount
+    const steelGrad = ctx.createLinearGradient(x - 12, 0, x + 12, 0);
+    steelGrad.addColorStop(0, "#18181b");
+    steelGrad.addColorStop(0.35, "#52525b");
+    steelGrad.addColorStop(0.7, "#27272a");
+    steelGrad.addColorStop(1, "#09090b");
+    ctx.fillStyle = steelGrad;
+    ctx.fillRect(x - 11, by - 64, 22, 68);
+
+    // Padded baseline stanchion post with soft cylindrical shading
+    const postGrad = ctx.createLinearGradient(x - 18, 0, x + 18, 0);
+    postGrad.addColorStop(0, "#24060e");
+    postGrad.addColorStop(0.3, court.colors.padColor);
+    postGrad.addColorStop(0.55, court.colors.primary);
+    postGrad.addColorStop(1, "#180409");
+    ctx.fillStyle = postGrad;
+    roundRectPath(ctx, x - 16, by + boardH - 4, 32, hoop.floorY - (by + boardH) + 10, 7);
     ctx.fill();
-    ctx.strokeStyle = "rgba(255,255,255,0.18)";
-    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = "rgba(255,255,255,0.2)";
+    ctx.lineWidth = 1.2;
     ctx.stroke();
 
-    // Mounted Digital Shot Clock above backboard
-    const scW = boardW * 0.44;
-    const scH = 26;
+    // Mounted Digital Shot Clock with beveled casing
+    const scW = boardW * 0.46;
+    const scH = 28;
     const scX = x - scW * 0.5;
-    const scY = by - scH - 7;
-    ctx.fillStyle = "#111114";
+    const scY = by - scH - 8;
+    ctx.fillStyle = "#0e0e11";
     roundRectPath(ctx, scX, scY, scW, scH, 5);
     ctx.fill();
     ctx.strokeStyle = buzzerFlash > 0 ? "#ef4444" : "#52525b";
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 2.2;
     ctx.stroke();
     ctx.fillStyle = buzzerFlash > 0 ? "#ff3b3b" : "#ff5a36";
-    ctx.font = "700 18px 'Bebas Neue', monospace";
+    ctx.shadowColor = "rgba(255, 70, 40, 0.7)";
+    ctx.shadowBlur = 8;
+    ctx.font = "700 19px 'Bebas Neue', monospace";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText(clockText, x, scY + scH * 0.54);
+    ctx.shadowBlur = 0;
 
-    // Tempered Glass Backboard
+    // Tempered Glass Backboard with layered blue-white reflections
     const glassGrad = ctx.createLinearGradient(bx, by, bx + boardW, by + boardH);
-    glassGrad.addColorStop(0, "rgba(226, 240, 255, 0.34)");
-    glassGrad.addColorStop(0.45, "rgba(255, 255, 255, 0.14)");
-    glassGrad.addColorStop(0.7, "rgba(186, 220, 255, 0.24)");
-    glassGrad.addColorStop(1, "rgba(255, 255, 255, 0.28)");
+    glassGrad.addColorStop(0, "rgba(220, 238, 255, 0.36)");
+    glassGrad.addColorStop(0.4, "rgba(255, 255, 255, 0.14)");
+    glassGrad.addColorStop(0.7, "rgba(186, 222, 255, 0.25)");
+    glassGrad.addColorStop(1, "rgba(255, 255, 255, 0.3)");
     ctx.fillStyle = glassGrad;
     roundRectPath(ctx, bx, by, boardW, boardH, 5);
     ctx.fill();
 
-    // Diagonal glass specular sheen
+    // Diagonal glass specular reflection streaks
     ctx.save();
     roundRectPath(ctx, bx, by, boardW, boardH, 5);
     ctx.clip();
-    ctx.fillStyle = "rgba(255, 255, 255, 0.18)";
+    ctx.fillStyle = "rgba(255, 255, 255, 0.2)";
     ctx.beginPath();
-    ctx.moveTo(bx + boardW * 0.14, by);
-    ctx.lineTo(bx + boardW * 0.32, by);
-    ctx.lineTo(bx + boardW * 0.08, by + boardH);
-    ctx.lineTo(bx - boardW * 0.08, by + boardH);
+    ctx.moveTo(bx + boardW * 0.12, by);
+    ctx.lineTo(bx + boardW * 0.28, by);
+    ctx.lineTo(bx + boardW * 0.04, by + boardH);
+    ctx.lineTo(bx - boardW * 0.12, by + boardH);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "rgba(255, 255, 255, 0.1)";
+    ctx.beginPath();
+    ctx.moveTo(bx + boardW * 0.34, by);
+    ctx.lineTo(bx + boardW * 0.4, by);
+    ctx.lineTo(bx + boardW * 0.16, by + boardH);
+    ctx.lineTo(bx + boardW * 0.1, by + boardH);
     ctx.closePath();
     ctx.fill();
     ctx.restore();
 
-    // Outer metallic frame
-    ctx.strokeStyle = "#d4d4d8";
-    ctx.lineWidth = 4;
+    // Brushed aluminum outer frame + heavy corner brackets
+    ctx.strokeStyle = "#e4e4e7";
+    ctx.lineWidth = 4.2;
     roundRectPath(ctx, bx, by, boardW, boardH, 5);
     ctx.stroke();
 
-    // Inner white border + red LED buzzer strip!
+    ctx.fillStyle = "#52525b";
+    [
+      [bx - 1, by - 1],
+      [bx + boardW - 11, by - 1],
+      [bx - 1, by + boardH - 11],
+      [bx + boardW - 11, by + boardH - 11]
+    ].forEach(([cx, cy]) => ctx.fillRect(cx, cy, 12, 12));
+
+    // Inner white border OR blazing Red LED Buzzer Strip!
     if (buzzerFlash > 0) {
       ctx.save();
-      ctx.strokeStyle = `rgba(255, 38, 38, ${0.55 + buzzerFlash * 0.45})`;
+      ctx.strokeStyle = `rgba(255, 36, 36, ${0.6 + buzzerFlash * 0.4})`;
       ctx.shadowColor = "#ff1e1e";
-      ctx.shadowBlur = 22 * buzzerFlash;
-      ctx.lineWidth = 5;
+      ctx.shadowBlur = 24 * buzzerFlash;
+      ctx.lineWidth = 5.5;
       roundRectPath(ctx, bx + 3, by + 3, boardW - 6, boardH - 6, 3);
       ctx.stroke();
       ctx.restore();
     } else {
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.85)";
-      ctx.lineWidth = 2.2;
-      roundRectPath(ctx, bx + 4, by + 4, boardW - 8, boardH - 8, 3);
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.88)";
+      ctx.lineWidth = 2.4;
+      roundRectPath(ctx, bx + 5, by + 5, boardW - 10, boardH - 10, 3);
       ctx.stroke();
     }
 
-    // Bottom safety padding on backboard
+    // Thick bottom safety pad
     ctx.fillStyle = court.colors.primary;
-    ctx.fillRect(bx - 1, by + boardH - 6, boardW + 2, 8);
+    roundRectPath(ctx, bx - 2, by + boardH - 7, boardW + 4, 10, 3);
+    ctx.fill();
 
-    // White shooter's square
+    // Crisp white shooter's square
     const sqW = boardW * 0.34;
     const sqH = boardH * 0.38;
     ctx.strokeStyle = "#ffffff";
-    ctx.lineWidth = 2.8;
+    ctx.lineWidth = 3;
     ctx.strokeRect(x - sqW * 0.5, y - sqH + 6, sqW, sqH);
 
-    // Rim bracket + back half of orange breakaway rim
-    ctx.fillStyle = "#c2410c";
-    ctx.fillRect(x - 10, y - 5, 20, 9);
+    // Spring-loaded breakaway rim mounting bracket + bolts
+    ctx.fillStyle = "#b43408";
+    roundRectPath(ctx, x - 12, y - 6, 24, 11, 2);
+    ctx.fill();
+    ctx.fillStyle = "#fdba74";
+    ctx.beginPath();
+    ctx.arc(x - 7, y - 1, 1.8, 0, Math.PI * 2);
+    ctx.arc(x + 7, y - 1, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Back half of orange breakaway rim
     ctx.strokeStyle = "#c2410c";
-    ctx.lineWidth = 5.5;
+    ctx.lineWidth = 5.8;
     ctx.beginPath();
     ctx.ellipse(x, y, rimR, rimR * 0.27, 0, Math.PI, Math.PI * 2);
     ctx.stroke();
@@ -649,10 +882,9 @@ window.KayhiArt = (() => {
 
   function drawHoopFront(ctx, hoop, netWave) {
     const { x, y, rimR } = hoop;
-    const netH = rimR * 1.42;
+    const netH = rimR * 1.44;
 
     ctx.save();
-    // Multi-segment animated nylon twine net
     const hooks = 9;
     const topPts = [];
     const mid1Pts = [];
@@ -662,10 +894,10 @@ window.KayhiArt = (() => {
     for (let i = 0; i <= hooks; i++) {
       const t = i / hooks;
       const angle = t * Math.PI;
-      const nx = Math.cos(angle); // 1 to -1
-      const flare = Math.sin(netWave * Math.PI) * 7 * (i % 2 === 0 ? 1 : -0.6);
-      const lift = Math.sin(netWave * Math.PI) * 6;
-      const sway = Math.sin(netWave * Math.PI * 2.5 + i) * 5 * netWave;
+      const nx = Math.cos(angle);
+      const flare = Math.sin(netWave * Math.PI) * 7.5 * (i % 2 === 0 ? 1 : -0.6);
+      const lift = Math.sin(netWave * Math.PI) * 6.5;
+      const sway = Math.sin(netWave * Math.PI * 2.5 + i) * 5.5 * netWave;
 
       topPts.push({ x: x - nx * rimR * 0.94, y: y + Math.sin(angle) * rimR * 0.22 });
       mid1Pts.push({ x: x - nx * (rimR * 0.78 + flare * 0.4) + sway * 0.5, y: y + netH * 0.36 - lift * 0.4 });
@@ -673,390 +905,135 @@ window.KayhiArt = (() => {
       botPts.push({ x: x - nx * (rimR * 0.54 + flare) + sway * 1.3, y: y + netH - lift });
     }
 
-    ctx.strokeStyle = "rgba(250, 248, 244, 0.92)";
-    ctx.lineWidth = 1.8;
+    // Subtle shadow pass behind woven nylon net for depth
+    ctx.strokeStyle = "rgba(0, 0, 0, 0.28)";
+    ctx.lineWidth = 2.8;
     ctx.lineCap = "round";
-
-    const drawRow = (rowA, rowB) => {
+    const drawRow = (rowA, rowB, ox = 0, oy = 0) => {
       for (let i = 0; i < hooks; i++) {
         ctx.beginPath();
-        ctx.moveTo(rowA[i].x, rowA[i].y);
-        ctx.lineTo(rowB[i + 1].x, rowB[i + 1].y);
-        ctx.moveTo(rowA[i + 1].x, rowA[i + 1].y);
-        ctx.lineTo(rowB[i].x, rowB[i].y);
+        ctx.moveTo(rowA[i].x + ox, rowA[i].y + oy);
+        ctx.lineTo(rowB[i + 1].x + ox, rowB[i + 1].y + oy);
+        ctx.moveTo(rowA[i + 1].x + ox, rowA[i + 1].y + oy);
+        ctx.lineTo(rowB[i].x + ox, rowB[i].y + oy);
         ctx.stroke();
       }
     };
+    drawRow(topPts, mid1Pts, 1, 1.5);
+    drawRow(mid1Pts, mid2Pts, 1, 1.5);
+    drawRow(mid2Pts, botPts, 1, 1.5);
+
+    ctx.strokeStyle = "rgba(250, 248, 244, 0.94)";
+    ctx.lineWidth = 1.9;
     drawRow(topPts, mid1Pts);
     drawRow(mid1Pts, mid2Pts);
     drawRow(mid2Pts, botPts);
 
-    // Front half of orange breakaway rim with bright metallic highlight
+    // Front half of orange breakaway rim with bright metallic specular highlight
     ctx.strokeStyle = "#ea580c";
-    ctx.lineWidth = 6;
+    ctx.lineWidth = 6.2;
     ctx.beginPath();
     ctx.ellipse(x, y, rimR, rimR * 0.27, 0, 0, Math.PI);
     ctx.stroke();
 
-    ctx.strokeStyle = "#fdba74";
-    ctx.lineWidth = 1.8;
+    ctx.strokeStyle = "#fed7aa";
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.ellipse(x, y - 1, rimR * 0.97, rimR * 0.24, 0, 0.18, Math.PI - 0.18);
+    ctx.ellipse(x, y - 1.2, rimR * 0.96, rimR * 0.23, 0, 0.16, Math.PI - 0.16);
     ctx.stroke();
     ctx.restore();
   }
 
-  // ===== 4. RICHLY DETAILED SHANE STAHL #11 =====
+  // ===== 4. PAINTERLY ILLUSTRATED SHANE STAHL #11 SPRITE RENDERER =====
   function drawShane(ctx, px, py, scale, anim, jerseyMode, kick, holdBall, isMoneyBall, onFire) {
-    const isHome = jerseyMode === "home";
-    const jerseyMain = isHome ? "#fbf8f3" : "#611328";
-    const jerseyMid = isHome ? "#ede6db" : "#4a0d1e";
-    const jerseyShade = isHome ? "#d4c9b8" : "#2f0712";
-    const jerseyTrim = isHome ? "#581224" : "#faf6ef";
-    const textCol = isHome ? "#581224" : "#ffffff";
-
     const crouch = anim.crouch || 0;
     const jumpY = anim.jumpY || 0;
     const rel = anim.release || 0;
 
+    const isJumping = jumpY > 6 || rel > 0.14;
+    const prefix = jerseyMode === "home" ? "home" : "away";
+    const spriteKey = isJumping ? `${prefix}Jump` : `${prefix}Set`;
+    const sprite = getTintedShaneSprite(spriteKey, kick);
+
     ctx.save();
     ctx.translate(px, py);
 
-    // Rich grounded contact shadow + glossy hardwood floor reflection
+    // Grounded soft contact shadow beneath Shane's kicks
     const shadowScale = Math.max(0.45, 1 - jumpY / 135);
-    const shGrad = ctx.createRadialGradient(0, 4 * scale, 2, 0, 4 * scale, 38 * scale * shadowScale);
-    shGrad.addColorStop(0, `rgba(18, 7, 3, ${0.48 * shadowScale})`);
-    shGrad.addColorStop(1, "rgba(18, 7, 3, 0)");
+    const shGrad = ctx.createRadialGradient(0, 2 * scale, 3, 0, 2 * scale, 48 * scale * shadowScale);
+    shGrad.addColorStop(0, `rgba(16, 6, 2, ${0.52 * shadowScale})`);
+    shGrad.addColorStop(0.65, `rgba(16, 6, 2, ${0.22 * shadowScale})`);
+    shGrad.addColorStop(1, "rgba(16, 6, 2, 0)");
     ctx.fillStyle = shGrad;
     ctx.beginPath();
-    ctx.ellipse(0, 4 * scale, 40 * scale * shadowScale, 12 * scale * shadowScale, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 2 * scale, 52 * scale * shadowScale, 13 * scale * shadowScale, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Subtle colored reflection on varnished maple floor
-    ctx.save();
-    ctx.globalAlpha = 0.2 * shadowScale;
-    ctx.scale(1, -0.38);
-    ctx.fillStyle = kick.upper;
-    ctx.beginPath();
-    ctx.ellipse(-14 * scale, -14 * scale, 12 * scale, 16 * scale, 0, 0, Math.PI * 2);
-    ctx.ellipse(14 * scale, -14 * scale, 12 * scale, 16 * scale, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
+    if (sprite) {
+      const targetH = (isJumping ? 248 : 226) * scale;
+      const aspect = sprite.width / sprite.height;
+      const targetW = targetH * aspect;
 
-    ctx.translate(0, -jumpY * scale);
+      // Subtle knee-bend compression while loading jumper
+      const squashY = isJumping ? 1.0 : 1.0 - crouch * 0.065;
+      const stretchX = isJumping ? 1.0 : 1.0 + crouch * 0.035;
+      const drawW = targetW * stretchX;
+      const drawH = targetH * squashY;
 
-    const kneeBend = crouch * 17 * scale;
-    const hipY = -78 * scale + kneeBend;
-    const shoulderY = -144 * scale + kneeBend * 1.1;
-    const headY = -170 * scale + kneeBend * 1.1;
-
-    // ---- ATHLETIC LEGS, CREW SOCKS & DETAILED SIGNATURE KICKS ----
-    const drawLeg = (side) => {
-      const lx = side * 14 * scale;
-      const footX = side * (16 - rel * 2.5) * scale;
-      const footY = (jumpY > 5 ? 7 : 0) * scale;
-      const kneeX = lx + side * (5 + crouch * 4) * scale;
-      const kneeY = hipY + 42 * scale;
-
-      // Sculpted calf with directional rim lighting
-      const legGrad = ctx.createLinearGradient(lx - 8 * scale, hipY, lx + 10 * scale, footY);
-      legGrad.addColorStop(0, "#eec5a4");
-      legGrad.addColorStop(0.55, "#d8a47e");
-      legGrad.addColorStop(1, "#b87f5a");
-      ctx.strokeStyle = legGrad;
-      ctx.lineWidth = 13.5 * scale;
-      ctx.lineCap = "round";
-      ctx.beginPath();
-      ctx.moveTo(lx, hipY + 22 * scale);
-      ctx.quadraticCurveTo(kneeX, kneeY, footX, footY - 22 * scale);
-      ctx.stroke();
-
-      // White athletic crew socks with ribbed top & maroon band
-      const sockGrad = ctx.createLinearGradient(footX - 6 * scale, 0, footX + 6 * scale, 0);
-      sockGrad.addColorStop(0, "#ffffff");
-      sockGrad.addColorStop(1, "#cbd5e1");
-      ctx.strokeStyle = sockGrad;
-      ctx.lineWidth = 12 * scale;
-      ctx.beginPath();
-      ctx.moveTo(footX, footY - 29 * scale);
-      ctx.lineTo(footX, footY - 8 * scale);
-      ctx.stroke();
-
-      ctx.strokeStyle = "#581224";
-      ctx.lineWidth = 2.2 * scale;
-      ctx.beginPath();
-      ctx.moveTo(footX - 5.5 * scale, footY - 26 * scale);
-      ctx.lineTo(footX + 5.5 * scale, footY - 26 * scale);
-      ctx.stroke();
-
-      // Equipped LeBron-inspired Signature Kicks (sculpted & gleaming!)
+      // Soft mirrored reflection of Shane's actual sprite on the glossy maple hardwood!
       ctx.save();
-      ctx.translate(footX, footY - 4 * scale);
-      // Outsole
-      ctx.fillStyle = kick.sole;
-      roundRectPath(ctx, -12.5 * scale, 1 * scale, 25 * scale, 7 * scale, 3.5 * scale);
-      ctx.fill();
-      ctx.strokeStyle = "rgba(0,0,0,0.35)";
-      ctx.lineWidth = 1 * scale;
-      ctx.stroke();
-      // Visible air unit
-      ctx.fillStyle = kick.airUnit;
-      roundRectPath(ctx, -6 * scale, 2.5 * scale, 12 * scale, 3.5 * scale, 1.5 * scale);
-      ctx.fill();
-      // Sculpted sneaker upper
-      const shoeGrad = ctx.createLinearGradient(-11 * scale, -11 * scale, 11 * scale, 4 * scale);
-      shoeGrad.addColorStop(0, kick.upper);
-      shoeGrad.addColorStop(1, kick.upperDark);
-      ctx.fillStyle = shoeGrad;
-      roundRectPath(ctx, -11.5 * scale, -10 * scale, 23 * scale, 12.5 * scale, 5 * scale);
-      ctx.fill();
-      // Heel armor overlay & accent stripe
-      ctx.fillStyle = kick.overlay;
-      ctx.beginPath();
-      ctx.ellipse(0, -3.5 * scale, 8.5 * scale, 4.2 * scale, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = kick.accent;
-      ctx.lineWidth = 1.8 * scale;
-      ctx.beginPath();
-      ctx.moveTo(-8 * scale, -6 * scale);
-      ctx.lineTo(8 * scale, -6 * scale);
-      ctx.stroke();
+      ctx.globalAlpha = 0.17 * shadowScale;
+      ctx.translate(0, 4 * scale);
+      ctx.scale(1, -0.34);
+      ctx.drawImage(sprite, -drawW * 0.5, -drawH, drawW, drawH);
       ctx.restore();
-    };
-    drawLeg(-1);
-    drawLeg(1);
 
-    // ---- BASKETBALL SHORTS (tapered, folded fabric shading) ----
-    const shortGrad = ctx.createLinearGradient(-26 * scale, hipY, 26 * scale, hipY + 36 * scale);
-    shortGrad.addColorStop(0, jerseyMain);
-    shortGrad.addColorStop(0.65, jerseyMid);
-    shortGrad.addColorStop(1, jerseyShade);
-    ctx.fillStyle = shortGrad;
-    ctx.beginPath();
-    ctx.moveTo(-21 * scale, hipY - 4 * scale);
-    ctx.lineTo(21 * scale, hipY - 4 * scale);
-    ctx.quadraticCurveTo(28 * scale, hipY + 12 * scale, 26 * scale, hipY + 34 * scale);
-    ctx.lineTo(4 * scale, hipY + 34 * scale);
-    ctx.lineTo(0, hipY + 18 * scale);
-    ctx.lineTo(-4 * scale, hipY + 34 * scale);
-    ctx.lineTo(-26 * scale, hipY + 34 * scale);
-    ctx.quadraticCurveTo(-28 * scale, hipY + 12 * scale, -21 * scale, hipY - 4 * scale);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = "rgba(0,0,0,0.22)";
-    ctx.lineWidth = 1.2 * scale;
-    ctx.stroke();
+      // Elevate by jumpY and draw Shane's painterly sprite
+      ctx.translate(0, -jumpY * scale);
+      ctx.drawImage(sprite, -drawW * 0.5, -drawH, drawW, drawH);
 
-    // Shorts side trim & bottom hem accent
-    ctx.fillStyle = jerseyTrim;
-    ctx.beginPath();
-    ctx.moveTo(-25 * scale, hipY + 4 * scale);
-    ctx.lineTo(-20 * scale, hipY + 4 * scale);
-    ctx.lineTo(-21 * scale, hipY + 33 * scale);
-    ctx.lineTo(-26 * scale, hipY + 33 * scale);
-    ctx.closePath();
-    ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(20 * scale, hipY + 4 * scale);
-    ctx.lineTo(25 * scale, hipY + 4 * scale);
-    ctx.lineTo(26 * scale, hipY + 33 * scale);
-    ctx.lineTo(21 * scale, hipY + 33 * scale);
-    ctx.closePath();
-    ctx.fill();
-
-    // ---- NATURAL SHOOTING ARMS & WHITE SHORT-SLEEVE UNDERSHIRT ----
-    // Arms tuck naturally forward toward shooting pocket rather than sticking out sideways!
-    const armLift = crouch * 0.55 + rel * 1.15;
-    const drawArm = (side) => {
-      const sx = side * 22 * scale;
-      const sy = shoulderY + 10 * scale;
-      const elbowX = side * (25 - armLift * 7) * scale;
-      const elbowY = sy + (18 - armLift * 44) * scale;
-      const handX = side * (12 - armLift * 6) * scale + (side === 1 ? -2 * scale : 2 * scale);
-      const handY = sy + (2 - armLift * 64) * scale;
-
-      // Crisp white short-sleeve undershirt sleeve
-      ctx.strokeStyle = "#ffffff";
-      ctx.lineWidth = 13.5 * scale;
-      ctx.lineCap = "round";
-      ctx.beginPath();
-      ctx.moveTo(sx, sy);
-      ctx.lineTo(sx + (elbowX - sx) * 0.52, sy + (elbowY - sy) * 0.52);
-      ctx.stroke();
-
-      // Athletic forearm with warm skin shading
-      ctx.strokeStyle = "#dfa983";
-      ctx.lineWidth = 9 * scale;
-      ctx.beginPath();
-      ctx.moveTo(sx + (elbowX - sx) * 0.45, sy + (elbowY - sy) * 0.45);
-      ctx.lineTo(elbowX, elbowY);
-      ctx.lineTo(handX, handY);
-      ctx.stroke();
-    };
-    drawArm(-1);
-    drawArm(1);
-
-    // ---- ATHLETIC TAPERED JERSEY TORSO (STAHL #11!) ----
-    const torsoGrad = ctx.createLinearGradient(-26 * scale, shoulderY, 26 * scale, hipY);
-    torsoGrad.addColorStop(0, jerseyMain);
-    torsoGrad.addColorStop(0.55, jerseyMid);
-    torsoGrad.addColorStop(1, jerseyShade);
-    ctx.fillStyle = torsoGrad;
-    ctx.beginPath();
-    ctx.moveTo(-24 * scale, shoulderY + 3 * scale);
-    ctx.quadraticCurveTo(0, shoulderY - 6 * scale, 24 * scale, shoulderY + 3 * scale);
-    ctx.quadraticCurveTo(25 * scale, shoulderY + 30 * scale, 20 * scale, hipY + 1 * scale);
-    ctx.lineTo(-20 * scale, hipY + 1 * scale);
-    ctx.quadraticCurveTo(-25 * scale, shoulderY + 30 * scale, -24 * scale, shoulderY + 3 * scale);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = "rgba(0,0,0,0.22)";
-    ctx.lineWidth = 1.3 * scale;
-    ctx.stroke();
-
-    // Collar & armhole varsity piping
-    ctx.strokeStyle = jerseyTrim;
-    ctx.lineWidth = 3.2 * scale;
-    ctx.beginPath();
-    ctx.arc(0, shoulderY - 1 * scale, 10.5 * scale, 0.15, Math.PI - 0.15);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(-24 * scale, shoulderY + 3 * scale);
-    ctx.lineTo(-22 * scale, shoulderY + 23 * scale);
-    ctx.moveTo(24 * scale, shoulderY + 3 * scale);
-    ctx.lineTo(22 * scale, shoulderY + 23 * scale);
-    ctx.stroke();
-
-    // Subtle draped fabric crease highlights
-    ctx.strokeStyle = isHome ? "rgba(88, 18, 36, 0.08)" : "rgba(255, 255, 255, 0.09)";
-    ctx.lineWidth = 1.5 * scale;
-    ctx.beginPath();
-    ctx.moveTo(-11 * scale, hipY - 16 * scale);
-    ctx.quadraticCurveTo(0, hipY - 9 * scale, 12 * scale, hipY - 17 * scale);
-    ctx.stroke();
-
-    // STAHL nameplate & bold 11 on back of jersey!
-    ctx.fillStyle = textCol;
-    ctx.font = `700 ${Math.round(10.5 * scale)}px 'Oswald', sans-serif`;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText("STAHL", 0, shoulderY + 19 * scale);
-
-    ctx.font = `700 ${Math.round(29 * scale)}px 'Bebas Neue', 'Oswald', sans-serif`;
-    ctx.fillText("11", 0, shoulderY + 42 * scale);
-
-    // ---- HEAD & WAVY FROSTED-BLONDE CURLS WITH DARK BROWN ROOTS ----
-    ctx.fillStyle = "#d9a47e";
-    ctx.fillRect(-5.5 * scale, headY + 10 * scale, 11 * scale, 13 * scale);
-
-    ctx.fillStyle = "#e3b592";
-    ctx.beginPath();
-    ctx.arc(-13 * scale, headY + 2 * scale, 3.2 * scale, 0, Math.PI * 2);
-    ctx.arc(13 * scale, headY + 2 * scale, 3.2 * scale, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Dark brown root base at nape & sides
-    ctx.fillStyle = "#332218";
-    ctx.beginPath();
-    ctx.ellipse(0, headY + 1 * scale, 14 * scale, 15.5 * scale, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Layered wavy frosted-blonde hair curls with warm sunlit highlights
-    const curls = [
-      { x: -11, y: -6, rx: 6.8, ry: 5.5, col: "#cbb06a" },
-      { x: 11, y: -6, rx: 6.8, ry: 5.5, col: "#cbb06a" },
-      { x: -8, y: -11, rx: 7.5, ry: 6.2, col: "#e8d292" },
-      { x: 0, y: -14, rx: 8.5, ry: 6.5, col: "#f5e6b8" },
-      { x: 8, y: -11, rx: 7.5, ry: 6.2, col: "#ecd89c" },
-      { x: -3, y: -6, rx: 8, ry: 5.5, col: "#f2e1aa" },
-      { x: 5, y: -5, rx: 7.5, ry: 5.2, col: "#e5cc88" },
-      { x: 0, y: -9, rx: 6.5, ry: 4.5, col: "#fbf1cf" }
-    ];
-    curls.forEach((t) => {
-      ctx.fillStyle = t.col;
-      ctx.beginPath();
-      ctx.ellipse(t.x * scale, headY + t.y * scale, t.rx * scale, t.ry * scale, 0, 0, Math.PI * 2);
-      ctx.fill();
-    });
-
-    // Ball held cleanly above shooting pocket when loaded
-    if (holdBall) {
-      const bx = 5 * scale;
-      const by = shoulderY + (6 - armLift * 54) * scale;
-      drawBall(ctx, bx, by, 14 * scale, 0, isMoneyBall, onFire);
+      // Hold ball near shooting pocket when crouched/set (hidden mid-release since ball is airborne)
+      if (holdBall && !isJumping) {
+        const bx = (jerseyMode === "home" ? 26 : -22) * scale;
+        const by = -drawH * (0.68 + crouch * 0.05);
+        drawBall(ctx, bx, by, 15 * scale, 0, isMoneyBall, onFire);
+      }
     }
 
     ctx.restore();
   }
 
-  // ===== 5. CLOSING-OUT RIVAL DEFENDER (BUZZER-BEATER MODE) =====
+  // ===== 5. PAINTERLY CLOSING-OUT RIVAL DEFENDER (#24) =====
   function drawDefender(ctx, dx, dy, scale, rival, jumpH) {
+    const img = sprites.defender;
     ctx.save();
     ctx.translate(dx, dy);
 
-    // Shadow
-    ctx.fillStyle = "rgba(0,0,0,0.32)";
+    // Soft grounded shadow
+    const shScale = Math.max(0.55, 1 - jumpH / 120);
+    const shGrad = ctx.createRadialGradient(0, 2 * scale, 2, 0, 2 * scale, 40 * scale * shScale);
+    shGrad.addColorStop(0, `rgba(16, 6, 2, ${0.46 * shScale})`);
+    shGrad.addColorStop(1, "rgba(16, 6, 2, 0)");
+    ctx.fillStyle = shGrad;
     ctx.beginPath();
-    ctx.ellipse(0, 3 * scale, 26 * scale, 8 * scale, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 2 * scale, 42 * scale * shScale, 11 * scale * shScale, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.translate(0, -jumpH * scale);
+    if (img && img.complete && img.naturalWidth > 0) {
+      const targetH = 228 * scale;
+      const targetW = targetH * (img.naturalWidth / img.naturalHeight);
 
-    // Legs
-    ctx.strokeStyle = "#d9a47e";
-    ctx.lineWidth = 10 * scale;
-    ctx.lineCap = "round";
-    ctx.beginPath();
-    ctx.moveTo(-10 * scale, -44 * scale);
-    ctx.lineTo(-14 * scale, -6 * scale);
-    ctx.moveTo(10 * scale, -44 * scale);
-    ctx.lineTo(14 * scale, -6 * scale);
-    ctx.stroke();
+      // Mirrored reflection on glossy maple court
+      ctx.save();
+      ctx.globalAlpha = 0.14 * shScale;
+      ctx.translate(0, 4 * scale);
+      ctx.scale(1, -0.32);
+      ctx.drawImage(img, -targetW * 0.5, -targetH, targetW, targetH);
+      ctx.restore();
 
-    // Sneakers
-    ctx.fillStyle = "#18181b";
-    roundRectPath(ctx, -22 * scale, -8 * scale, 16 * scale, 9 * scale, 4 * scale);
-    ctx.fill();
-    roundRectPath(ctx, 6 * scale, -8 * scale, 16 * scale, 9 * scale, 4 * scale);
-    ctx.fill();
-
-    // Shorts
-    ctx.fillStyle = rival.jersey;
-    ctx.fillRect(-18 * scale, -66 * scale, 36 * scale, 26 * scale);
-
-    // Jersey
-    ctx.fillStyle = rival.jersey;
-    roundRectPath(ctx, -19 * scale, -118 * scale, 38 * scale, 54 * scale, 8 * scale);
-    ctx.fill();
-    ctx.strokeStyle = rival.trim;
-    ctx.lineWidth = 2.5 * scale;
-    ctx.stroke();
-
-    ctx.fillStyle = rival.trim;
-    ctx.font = `700 ${Math.round(22 * scale)}px 'Bebas Neue', sans-serif`;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(rival.num, 0, -90 * scale);
-
-    // Outstretched contest arm!
-    ctx.strokeStyle = "#d9a47e";
-    ctx.lineWidth = 8.5 * scale;
-    ctx.beginPath();
-    ctx.moveTo(16 * scale, -112 * scale);
-    ctx.lineTo(24 * scale, -162 * scale);
-    ctx.moveTo(-16 * scale, -112 * scale);
-    ctx.lineTo(-26 * scale, -138 * scale);
-    ctx.stroke();
-
-    // Head
-    ctx.fillStyle = "#d9a47e";
-    ctx.beginPath();
-    ctx.arc(0, -132 * scale, 12 * scale, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = "#1f1a17";
-    ctx.beginPath();
-    ctx.arc(0, -136 * scale, 11.5 * scale, Math.PI, Math.PI * 2);
-    ctx.fill();
+      ctx.translate(0, -jumpH * scale);
+      ctx.drawImage(img, -targetW * 0.5, -targetH, targetW, targetH);
+    }
 
     ctx.restore();
   }
@@ -1067,14 +1044,14 @@ window.KayhiArt = (() => {
     ctx.translate(x, y);
 
     if (onFire) {
-      const aura = ctx.createRadialGradient(0, 0, r * 0.4, 0, 0, r * 2.1);
-      aura.addColorStop(0, "rgba(255, 224, 71, 0.85)");
+      const aura = ctx.createRadialGradient(0, 0, r * 0.4, 0, 0, r * 2.2);
+      aura.addColorStop(0, "rgba(255, 224, 71, 0.88)");
       aura.addColorStop(0.45, "rgba(234, 88, 12, 0.55)");
       aura.addColorStop(0.8, "rgba(125, 27, 53, 0.25)");
       aura.addColorStop(1, "rgba(125, 27, 53, 0)");
       ctx.fillStyle = aura;
       ctx.beginPath();
-      ctx.arc(0, 0, r * 2.1, 0, Math.PI * 2);
+      ctx.arc(0, 0, r * 2.2, 0, Math.PI * 2);
       ctx.fill();
     }
 
@@ -1084,8 +1061,7 @@ window.KayhiArt = (() => {
     ctx.clip();
 
     if (isMoney) {
-      // Kayhi Maroon / Gold / Cream 3-panel Money Ball!
-      const mg = ctx.createRadialGradient(-r * 0.3, -r * 0.3, r * 0.1, 0, 0, r * 1.1);
+      const mg = ctx.createRadialGradient(-r * 0.3, -r * 0.3, r * 0.1, 0, 0, r * 1.15);
       mg.addColorStop(0, "#fffbeb");
       mg.addColorStop(0.45, "#f5b922");
       mg.addColorStop(1, "#581224");
@@ -1098,18 +1074,28 @@ window.KayhiArt = (() => {
       ctx.fillStyle = "#faf6ef";
       ctx.fillRect(-r * 0.32, -r, r * 0.64, r * 2);
     } else {
-      // Classic pebbled leather orange basketball
-      const bg = ctx.createRadialGradient(-r * 0.32, -r * 0.32, r * 0.1, 0, 0, r * 1.1);
-      bg.addColorStop(0, "#fb923c");
-      bg.addColorStop(0.55, "#d95b16");
-      bg.addColorStop(1, "#7c2d12");
+      const bg = ctx.createRadialGradient(-r * 0.34, -r * 0.34, r * 0.08, 0, 0, r * 1.15);
+      bg.addColorStop(0, "#fdba74");
+      bg.addColorStop(0.28, "#ea6a1f");
+      bg.addColorStop(0.72, "#b5420e");
+      bg.addColorStop(1, "#5c1d06");
       ctx.fillStyle = bg;
       ctx.fillRect(-r, -r, r * 2, r * 2);
       ctx.rotate(rot);
+
+      // Subtle pebbled leather texture stipples
+      ctx.fillStyle = "rgba(60, 20, 4, 0.22)";
+      for (let i = 0; i < 14; i++) {
+        const a = i * 2.39996;
+        const d = (i / 14) * r * 0.82;
+        ctx.beginPath();
+        ctx.arc(Math.cos(a) * d, Math.sin(a) * d, Math.max(0.7, r * 0.045), 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
 
-    // Channel seams
-    ctx.strokeStyle = "rgba(24, 12, 8, 0.78)";
+    // Recessed black channel seams
+    ctx.strokeStyle = "rgba(22, 10, 6, 0.82)";
     ctx.lineWidth = Math.max(1.2, r * 0.1);
     ctx.beginPath();
     ctx.moveTo(-r, 0);
@@ -1125,113 +1111,153 @@ window.KayhiArt = (() => {
     ctx.arc(r * 0.85, 0, r * 0.82, Math.PI - 0.7, Math.PI + 0.7);
     ctx.stroke();
 
-    // Specular rim gloss
+    // Warm overhead gym-light specular highlight
     ctx.rotate(-rot);
-    ctx.fillStyle = "rgba(255, 255, 255, 0.28)";
+    ctx.fillStyle = "rgba(255, 248, 230, 0.3)";
     ctx.beginPath();
-    ctx.ellipse(-r * 0.34, -r * 0.34, r * 0.32, r * 0.18, -0.6, 0, Math.PI * 2);
+    ctx.ellipse(-r * 0.34, -r * 0.34, r * 0.32, r * 0.17, -0.6, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.restore();
-    ctx.strokeStyle = isMoney ? "#fde047" : "rgba(40, 14, 4, 0.55)";
+    ctx.strokeStyle = isMoney ? "#fde047" : "rgba(40, 14, 4, 0.62)";
     ctx.lineWidth = isMoney ? 1.8 : 1.1;
     ctx.stroke();
     ctx.restore();
   }
 
-  // ===== 7. WHEELED CHROME BALL RACK (3-POINT SHOOTOUT) =====
+  // ===== 7. BRUSHED-CHROME 3-POINT BALL RACK WITH CASTER WHEELS =====
   function drawBallRack(ctx, rx, ry, scale, ballsLeft) {
     ctx.save();
     ctx.translate(rx, ry);
 
-    // Shadow
-    ctx.fillStyle = "rgba(0,0,0,0.28)";
+    // Soft grounded shadow
+    const shGrad = ctx.createRadialGradient(0, 4 * scale, 2, 0, 4 * scale, 34 * scale);
+    shGrad.addColorStop(0, "rgba(18, 6, 2, 0.38)");
+    shGrad.addColorStop(1, "rgba(18, 6, 2, 0)");
+    ctx.fillStyle = shGrad;
     ctx.beginPath();
-    ctx.ellipse(0, 4 * scale, 28 * scale, 7 * scale, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 4 * scale, 34 * scale, 8 * scale, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Chrome rack frame
-    ctx.strokeStyle = "#cbd5e1";
-    ctx.lineWidth = 3 * scale;
+    // Rubber caster wheels
+    ctx.fillStyle = "#18181b";
     ctx.beginPath();
-    ctx.moveTo(-22 * scale, 0);
-    ctx.lineTo(-18 * scale, -56 * scale);
-    ctx.lineTo(22 * scale, -56 * scale);
-    ctx.lineTo(22 * scale, 0);
-    ctx.moveTo(-18 * scale, -34 * scale);
-    ctx.lineTo(22 * scale, -34 * scale);
+    ctx.arc(-22 * scale, 1 * scale, 4.2 * scale, 0, Math.PI * 2);
+    ctx.arc(22 * scale, 1 * scale, 4.2 * scale, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#71717a";
+    ctx.beginPath();
+    ctx.arc(-22 * scale, 1 * scale, 1.6 * scale, 0, Math.PI * 2);
+    ctx.arc(22 * scale, 1 * scale, 1.6 * scale, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Brushed metallic chrome tubular frame
+    const chrome = ctx.createLinearGradient(-24 * scale, 0, 24 * scale, 0);
+    chrome.addColorStop(0, "#64748b");
+    chrome.addColorStop(0.28, "#f8fafc");
+    chrome.addColorStop(0.55, "#94a3b8");
+    chrome.addColorStop(0.85, "#e2e8f0");
+    chrome.addColorStop(1, "#475569");
+
+    ctx.strokeStyle = chrome;
+    ctx.lineWidth = 3.8 * scale;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    ctx.moveTo(-22 * scale, -3 * scale);
+    ctx.lineTo(-19 * scale, -62 * scale);
+    ctx.lineTo(23 * scale, -62 * scale);
+    ctx.lineTo(22 * scale, -3 * scale);
+    ctx.moveTo(-20 * scale, -36 * scale);
+    ctx.lineTo(22 * scale, -36 * scale);
+    ctx.moveTo(-21 * scale, -10 * scale);
+    ctx.lineTo(22 * scale, -10 * scale);
     ctx.stroke();
 
-    // Remaining balls sitting on the rack
+    // Remaining balls resting on top rail
     for (let i = 0; i < ballsLeft; i++) {
-      const isMoney = i === 0; // last ball on rack is the Money Ball
-      const bx = (-14 + (ballsLeft - 1 - i) * 9.5) * scale;
-      const by = -66 * scale;
-      drawBall(ctx, bx, by, 10.5 * scale, i * 0.7, isMoney, false);
+      const isMoney = i === 0;
+      const bx = (-15 + (ballsLeft - 1 - i) * 10) * scale;
+      const by = -73 * scale;
+      drawBall(ctx, bx, by, 11 * scale, i * 0.7, isMoney, false);
     }
     ctx.restore();
   }
 
-  // ===== 8. CURVED RELEASE ARC SHOT METER =====
+  // ===== 8. SLEEK BROADCAST-GRADE CURVED RELEASE ARC SHOT METER =====
   function drawShotMeter(ctx, x, y, scale, charge, sweetCenter, sweetHalf, active) {
     if (!active && charge <= 0.01) return;
     ctx.save();
     ctx.translate(x, y);
 
-    const radius = 58 * scale;
+    const radius = 64 * scale;
     const startA = Math.PI * 0.78;
     const endA = Math.PI * 1.38;
     const span = endA - startA;
 
-    // Dark translucent backing track
+    // Frosted dark glass housing
     ctx.lineCap = "round";
-    ctx.strokeStyle = "rgba(15, 6, 10, 0.78)";
-    ctx.lineWidth = 14 * scale;
+    ctx.strokeStyle = "rgba(12, 6, 10, 0.72)";
+    ctx.lineWidth = 11 * scale;
     ctx.beginPath();
     ctx.arc(0, 0, radius, startA, endA);
     ctx.stroke();
 
-    // Outer subtle gold border
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.22)";
-    ctx.lineWidth = 1.5 * scale;
+    // Subtle metallic rim trim
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.24)";
+    ctx.lineWidth = 1.2 * scale;
     ctx.beginPath();
-    ctx.arc(0, 0, radius + 7 * scale, startA, endA);
+    ctx.arc(0, 0, radius + 6 * scale, startA, endA);
     ctx.stroke();
 
-    // Green/Gold SWISH Sweet Spot zone
+    // Broadcast tick marks along the outer edge
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.35)";
+    ctx.lineWidth = 1.2 * scale;
+    for (let i = 0; i <= 10; i++) {
+      const a = startA + (i / 10) * span;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * (radius + 6 * scale), Math.sin(a) * (radius + 6 * scale));
+      ctx.lineTo(Math.cos(a) * (radius + 9.5 * scale), Math.sin(a) * (radius + 9.5 * scale));
+      ctx.stroke();
+    }
+
+    // Glowing emerald SWISH zone
     const swStart = startA + Math.max(0, sweetCenter - sweetHalf) * span;
     const swEnd = startA + Math.min(1, sweetCenter + sweetHalf) * span;
     ctx.strokeStyle = "#22c55e";
-    ctx.lineWidth = 10 * scale;
+    ctx.shadowColor = "rgba(34, 197, 94, 0.75)";
+    ctx.shadowBlur = 10;
+    ctx.lineWidth = 7.5 * scale;
     ctx.beginPath();
     ctx.arc(0, 0, radius, swStart, swEnd);
     ctx.stroke();
+    ctx.shadowBlur = 0;
 
-    // Center perfect gold pip
+    // Gold perfect center notch
     const perfA = startA + sweetCenter * span;
     ctx.strokeStyle = "#fde047";
-    ctx.lineWidth = 11 * scale;
+    ctx.lineWidth = 9 * scale;
     ctx.beginPath();
-    ctx.arc(0, 0, radius, perfA - 0.035, perfA + 0.035);
+    ctx.arc(0, 0, radius, perfA - 0.025, perfA + 0.025);
     ctx.stroke();
 
-    // Active fill bar up to charge
+    // Luminous charge fill
     const fillEnd = startA + Math.min(1, charge) * span;
     const inSweet = Math.abs(charge - sweetCenter) <= sweetHalf;
-    ctx.strokeStyle = inSweet ? "#4ade80" : (charge > sweetCenter + sweetHalf ? "#ef4444" : "#f5b922");
-    ctx.lineWidth = 6 * scale;
+    ctx.strokeStyle = inSweet ? "#86efac" : (charge > sweetCenter + sweetHalf ? "#f87171" : "#fbbf24");
+    ctx.lineWidth = 4.2 * scale;
     ctx.beginPath();
     ctx.arc(0, 0, radius, startA, fillEnd);
     ctx.stroke();
 
-    // Glowing needle pointer
+    // Crisp LED needle marker
     const nx = Math.cos(fillEnd) * radius;
     const ny = Math.sin(fillEnd) * radius;
     ctx.fillStyle = "#ffffff";
     ctx.shadowColor = inSweet ? "#4ade80" : "#fde047";
-    ctx.shadowBlur = 12;
+    ctx.shadowBlur = 14;
     ctx.beginPath();
-    ctx.arc(nx, ny, 6.5 * scale, 0, Math.PI * 2);
+    ctx.arc(nx, ny, 5.2 * scale, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.restore();
@@ -1257,28 +1283,20 @@ window.KayhiArt = (() => {
           </radialGradient>
         </defs>
         <ellipse cx="110" cy="86" rx="86" ry="18" fill="url(#glow_${id})"/>
-        <!-- Sculpted high-top basketball sneaker upper -->
         <path d="M28 74 C26 52, 34 28, 52 22 L66 18 C72 28, 86 30, 96 24 L118 36 C138 46, 168 48, 188 58 C198 63, 200 72, 194 78 L32 78 Z" fill="url(#up_${id})" stroke="rgba(255,255,255,0.22)" stroke-width="1.5"/>
-        <!-- Sculpted dynamic side armor panel (LeBron-inspired, original, zero brand logos) -->
         <path d="M44 74 C56 54, 92 48, 134 52 C158 54, 178 60, 190 70 L186 78 L42 78 Z" fill="${kick.overlay}" opacity="0.92"/>
-        <!-- Crown / wing energy rib accents -->
         <path d="M58 64 L98 44 L106 48 L70 67 Z" fill="${kick.accent}" opacity="0.9"/>
         <path d="M84 68 L124 50 L132 53 L96 70 Z" fill="${kick.accent}" opacity="0.72"/>
-        <!-- Laces -->
         <g stroke="${kick.laces}" stroke-width="3.2" stroke-linecap="round">
           <line x1="106" y1="32" x2="117" y2="39"/>
           <line x1="118" y1="38" x2="129" y2="45"/>
           <line x1="130" y1="43" x2="141" y2="50"/>
           <line x1="142" y1="48" x2="152" y2="54"/>
         </g>
-        <!-- Heel pull tab -->
         <path d="M36 28 L46 18 L52 24 L42 33 Z" fill="${kick.accent}"/>
-        <!-- Sculpted midsole -->
         <path d="M24 76 C24 71, 32 70, 44 71 L188 71 C198 71, 202 76, 198 83 C194 90, 176 92, 146 92 L46 91 C30 91, 24 85, 24 76 Z" fill="url(#sole_${id})" stroke="rgba(0,0,0,0.35)" stroke-width="1.2"/>
-        <!-- Visible heel & forefoot air cushion pods -->
         <rect x="38" y="76" width="38" height="9" rx="4.5" fill="${kick.airUnit}" stroke="rgba(0,0,0,0.35)" stroke-width="1"/>
         <rect x="128" y="77" width="44" height="8" rx="4" fill="${kick.airUnit}" stroke="rgba(0,0,0,0.35)" stroke-width="1"/>
-        <!-- Gloss highlight -->
         <path d="M46 75 L182 75" stroke="rgba(255,255,255,0.45)" stroke-width="1.4" stroke-linecap="round"/>
       </svg>`;
   }
@@ -1296,21 +1314,15 @@ window.KayhiArt = (() => {
             </linearGradient>
           </defs>
           <ellipse cx="90" cy="98" rx="34" ry="7" fill="rgba(0,0,0,0.45)"/>
-          <!-- Sport cap -->
           <rect x="78" y="8" width="24" height="10" rx="3" fill="${boost.colorAccent}"/>
           <rect x="74" y="16" width="32" height="8" rx="2" fill="#18181b"/>
-          <!-- Bottle body -->
           <path d="M76 24 L104 24 L114 38 L112 92 C112 97, 106 100, 90 100 C74 100, 68 97, 68 92 L66 38 Z" fill="url(#b_${id})" stroke="rgba(255,255,255,0.3)" stroke-width="1.5"/>
-          <!-- Wrap label -->
           <rect x="67" y="45" width="46" height="34" rx="4" fill="#111827" opacity="0.88"/>
           <path d="M67 51 L113 45 L113 53 L67 59 Z" fill="${boost.colorAccent}" opacity="0.9"/>
-          <!-- Lightning bolt emblem -->
           <polygon points="93,50 83,64 90,64 87,76 98,61 91,61" fill="${boost.colorAccent}"/>
-          <!-- Specular gloss -->
           <path d="M74 34 L74 88" stroke="rgba(255,255,255,0.38)" stroke-width="3.5" stroke-linecap="round"/>
         </svg>`;
     }
-    // Power Bar wrapper illustration
     return `
       <svg viewBox="0 0 180 110" xmlns="http://www.w3.org/2000/svg">
         <defs>
@@ -1320,14 +1332,10 @@ window.KayhiArt = (() => {
           </linearGradient>
         </defs>
         <ellipse cx="90" cy="86" rx="66" ry="11" fill="rgba(0,0,0,0.42)"/>
-        <!-- Crimp wrapper ends -->
         <polygon points="18,38 30,43 30,73 18,78" fill="${boost.colorAccent}" opacity="0.85"/>
         <polygon points="162,38 150,43 150,73 162,78" fill="${boost.colorAccent}" opacity="0.85"/>
-        <!-- Main foil wrapper -->
         <rect x="28" y="34" width="124" height="46" rx="7" fill="url(#bar_${id})" stroke="${boost.colorAccent}" stroke-width="2"/>
-        <!-- Diagonal metallic stripe -->
         <polygon points="44,34 66,34 48,80 28,80" fill="${boost.colorAccent}" opacity="0.28"/>
-        <!-- Label badge -->
         <rect x="46" y="43" width="88" height="28" rx="5" fill="rgba(18,8,6,0.72)"/>
         <text x="90" y="61" text-anchor="middle" fill="${boost.colorAccent}" font-family="Oswald, sans-serif" font-weight="700" font-size="13" letter-spacing="1.2">${boost.effectTitle}</text>
       </svg>`;
@@ -1346,14 +1354,11 @@ window.KayhiArt = (() => {
           </linearGradient>
         </defs>
         <rect width="260" height="100" fill="url(#cp_${court.id})"/>
-        <!-- Mini bleachers -->
         <rect x="0" y="28" width="260" height="24" fill="${c.bleacher}" opacity="0.72"/>
         <rect x="0" y="46" width="260" height="6" fill="${c.padColor}"/>
-        <!-- Mini painted key -->
         <polygon points="94,52 166,52 184,100 76,100" fill="${c.outerPaint}"/>
         <polygon points="106,54 154,54 166,98 94,98" fill="${c.innerKey}"/>
         <text x="130" y="83" text-anchor="middle" fill="${c.keyText}" font-family="Bebas Neue, Oswald, sans-serif" font-weight="700" font-size="15" letter-spacing="1">${c.keyLabel}</text>
-        <!-- Mini backboard -->
         <rect x="114" y="20" width="32" height="22" rx="2" fill="rgba(255,255,255,0.28)" stroke="#fff" stroke-width="1.5"/>
         <rect x="124" y="30" width="12" height="9" fill="none" stroke="#fff" stroke-width="1.2"/>
         <ellipse cx="130" cy="40" rx="8" ry="2.2" fill="none" stroke="#ea580c" stroke-width="2"/>

@@ -357,8 +357,8 @@ window.KayhiGame = (() => {
       defender.jumpH = 42;
     }
 
-    const startX = layout.shaneX + 6 * layout.scale;
-    const startY = layout.shaneY - 164 * layout.scale;
+    const startX = layout.shaneX + 22 * layout.scale;
+    const startY = layout.shaneY - 216 * layout.scale;
     const missOffset = (charge < sweetCenter ? -1 : 1) * (layout.hoop.rimR * (0.95 + Math.min(0.8, err * 2.2)));
 
     balls.push({
@@ -778,7 +778,7 @@ window.KayhiGame = (() => {
     if (mode === "shootout" && screen === "playing" && rackIndex < 5) {
       const rackSide = camX > 0.2 ? -1 : 1;
       const remaining = Math.max(0, 5 - ballInRack - 1);
-      Art.drawBallRack(ctx, layout.shaneX + rackSide * 74 * layout.scale, layout.shaneY - 8 * layout.scale, layout.scale, remaining);
+      Art.drawBallRack(ctx, layout.shaneX + rackSide * 86 * layout.scale, layout.shaneY - 8 * layout.scale, layout.scale, remaining);
     }
 
     // 8. Shane Stahl #11!
@@ -801,8 +801,8 @@ window.KayhiGame = (() => {
     if (screen === "playing") {
       Art.drawShotMeter(
         ctx,
-        layout.shaneX + 98 * layout.scale,
-        layout.shaneY - 122 * layout.scale,
+        layout.shaneX + 114 * layout.scale,
+        layout.shaneY - 148 * layout.scale,
         layout.scale,
         charge,
         sweetCenter,
