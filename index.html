@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#3a0a16" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23581224' stroke='%23f5b922' stroke-width='4'/%3E%3Ctext x='32' y='43' text-anchor='middle' font-family='sans-serif' font-weight='900' font-size='28' fill='%23fde047'%3E11%3C/text%3E%3C/svg%3E" />
+  <title>Kayhi #11: King of the Arc — Shane Stahl</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@500;600;700;800&family=Oswald:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app">
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- IN-GAME HUD -->
+    <div id="hud" class="hud hidden">
+      <div class="hud-header">
+      <div class="hud-top">
+        <div class="hud-left">
+          <button id="btnMenu" class="icon-btn" title="Home Menu" aria-label="Home Menu">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"/></svg>
+          </button>
+          <div class="player-pill">
+            <span class="jersey-tag" id="hudJerseyNum">#11</span>
+            <div class="player-meta">
+              <span class="player-name">STAHL</span>
+              <span class="court-sub" id="hudCourtName">CLARKE COCHRANE GYM</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="scoreboard-plate">
+          <div class="sb-col">
+            <span class="sb-label" id="sbLeftLabel">SCORE</span>
+            <span class="sb-val gold" id="sbScore">0</span>
+          </div>
+          <div class="sb-divider"></div>
+          <div class="sb-col sb-clock-col">
+            <span class="sb-label" id="sbClockLabel">CLOCK</span>
+            <span class="sb-val clock" id="sbClock">60.0</span>
+          </div>
+          <div class="sb-divider"></div>
+          <div class="sb-col">
+            <span class="sb-label" id="sbRightLabel">STREAK</span>
+            <span class="sb-val" id="sbStreak">0</span>
+          </div>
+        </div>
+
+        <div class="hud-right">
+          <div class="kp-badge" title="King Points">
+            <span class="crown-ico">♛</span>
+            <span id="hudPoints">0</span>
+          </div>
+          <button id="btnMute" class="icon-btn" title="Toggle Sound" aria-label="Toggle Sound">
+            <svg id="icoSoundOn" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+            <svg id="icoSoundOff" class="hidden" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Shootout Rack Bar / Buzzer Rival Bar -->
+      <div class="hud-subbar" id="hudSubbar">
+        <div id="rackBar" class="rack-bar">
+          <span class="rack-name" id="rackName">LEFT CORNER</span>
+          <div class="rack-pips" id="rackPips"></div>
+          <span class="rack-counter" id="rackCounter">RACK 1/5</span>
+        </div>
+        <div id="buzzerBar" class="buzzer-bar hidden">
+          <span class="rival-matchup" id="rivalMatchup">KAYHI 68 · JUNEAU 70</span>
+          <span class="round-pill" id="buzzerRound">ROUND 1</span>
+        </div>
+        <div id="activeBoostsBar" class="active-boosts-bar"></div>
+      </div>
+
+      </div>
+
+      <!-- Floating callout (SWISH!, ON FIRE!, BUZZER BEATER!) -->
+      <div id="callout" class="callout hidden"></div>
+
+      <!-- Bottom control hint -->
+      <div id="controlHint" class="control-hint">
+        HOLD ANYWHERE (or SPACE) &amp; RELEASE IN THE GREEN ZONE
+      </div>
+    </div>
+
+    <!-- TITLE SCREEN OVERLAY -->
+    <div id="titleScreen" class="overlay title-overlay">
+      <div class="title-bg">
+        <img src="assets/hero-title.jpg" alt="Shane Stahl #11 Kayhi Kings" class="title-hero-img" />
+        <div class="title-scrim"></div>
+      </div>
+
+      <div class="title-content">
+        <div class="title-topbar">
+          <div class="brand-crest">
+            <span class="crest-crown">♛</span>
+            <span>KETCHIKAN HIGH SCHOOL · ALASKA</span>
+          </div>
+          <div class="title-points-pill">
+            <span class="crown-ico">♛</span>
+            <span id="titlePoints">0</span>
+            <span class="kp-lbl">KING PTS</span>
+          </div>
+        </div>
+
+        <div class="title-hero-text">
+          <div class="player-banner">SHANE STAHL <span class="gold-num">#11</span></div>
+          <h1 class="game-title">KAYHI <span class="accent">#11</span><br /><span>KING OF THE ARC</span></h1>
+          <p class="game-sub">Clarke Cochrane Gym &amp; Southeast Alaska Road Trip</p>
+        </div>
+
+        <div class="title-card">
+          <!-- Mode Buttons -->
+          <div class="mode-grid">
+            <button id="btnPlayShootout" class="btn-primary mode-btn">
+              <div class="mode-btn-top">
+                <span class="mode-icon">🏀</span>
+                <span class="mode-tag">5 RACKS · 60s</span>
+              </div>
+              <div class="mode-title">3-POINT SHOOTOUT</div>
+              <div class="mode-desc">Money Balls &amp; On-Fire Streaks · Best: <strong id="bestShootout">0</strong></div>
+            </button>
+
+            <button id="btnPlayBuzzer" class="btn-gold mode-btn">
+              <div class="mode-btn-top">
+                <span class="mode-icon">🚨</span>
+                <span class="mode-tag">CLUTCH · LED BUZZER</span>
+              </div>
+              <div class="mode-title">BUZZER-BEATER</div>
+              <div class="mode-desc">Beat the Clock &amp; Defender · Best: <strong id="bestBuzzer">0</strong></div>
+            </button>
+          </div>
+
+          <!-- Quick Customization + Navigation Row -->
+          <div class="quick-bar">
+            <div class="quick-group">
+              <span class="q-label">JERSEY</span>
+              <div class="seg-toggle">
+                <button id="btnJerseyHome" class="seg-btn active" data-jersey="home">WHITE KINGS</button>
+                <button id="btnJerseyAway" class="seg-btn" data-jersey="away">MAROON KETCHIKAN</button>
+              </div>
+            </div>
+
+            <div class="quick-group quick-court-group">
+              <span class="q-label">COURT</span>
+              <button id="btnOpenRoadTrip" class="quick-action-btn">
+                <span class="qa-icon">⛴️</span>
+                <span class="qa-text" id="titleCourtLabel">Ketchikan · Home</span>
+                <span class="qa-arrow">▸</span>
+              </button>
+            </div>
+
+            <div class="quick-group">
+              <span class="q-label">GEAR</span>
+              <button id="btnOpenLocker" class="quick-action-btn gold-outline">
+                <span class="qa-icon">👟</span>
+                <span class="qa-text" id="titleGearLabel">Locker Room &amp; Shop</span>
+                <span class="qa-arrow">▸</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SOUTHEAST ALASKA ROAD TRIP MODAL -->
+    <div id="roadTripModal" class="overlay modal-overlay hidden">
+      <div class="modal-sheet">
+        <div class="modal-header">
+          <div>
+            <div class="modal-eyebrow">SOUTHEAST ALASKA REGION V</div>
+            <h2 class="modal-title">ROAD TRIP COURTS</h2>
+          </div>
+          <div class="modal-header-right">
+            <div class="kp-badge lg"><span class="crown-ico">♛</span> <span id="roadTripPoints">0</span></div>
+            <button id="btnCloseRoadTrip" class="close-btn" aria-label="Close">✕</button>
+          </div>
+        </div>
+        <p class="modal-intro">Earn King Points on the court to travel across Southeast Alaska! Away gyms auto-equip Shane's Maroon <strong>KETCHIKAN #11</strong> jersey.</p>
+        <div id="courtsGrid" class="courts-grid"></div>
+      </div>
+    </div>
+
+    <!-- LOCKER ROOM & GEAR SHOP MODAL -->
+    <div id="lockerModal" class="overlay modal-overlay hidden">
+      <div class="modal-sheet">
+        <div class="modal-header">
+          <div>
+            <div class="modal-eyebrow">SHANE STAHL #11</div>
+            <h2 class="modal-title">LOCKER ROOM &amp; GEAR SHOP</h2>
+          </div>
+          <div class="modal-header-right">
+            <div class="kp-badge lg"><span class="crown-ico">♛</span> <span id="lockerPoints">0</span></div>
+            <button id="btnCloseLocker" class="close-btn" aria-label="Close">✕</button>
+          </div>
+        </div>
+
+        <div class="locker-tabs">
+          <button id="tabKicks" class="locker-tab active">👟 SIGNATURE KICKS</button>
+          <button id="tabBoosts" class="locker-tab">⚡ POWER DRINKS &amp; BARS</button>
+        </div>
+
+        <div id="kicksPanel" class="shop-grid"></div>
+        <div id="boostsPanel" class="shop-grid hidden"></div>
+      </div>
+    </div>
+
+    <!-- END OF ROUND SUMMARY MODAL -->
+    <div id="summaryModal" class="overlay modal-overlay hidden">
+      <div class="modal-sheet summary-sheet">
+        <div class="summary-badge" id="summaryBadge">FINAL BUZZER</div>
+        <h2 class="summary-title" id="summaryTitle">STAHL #11 LIGHTS IT UP!</h2>
+        <div class="summary-court" id="summaryCourt">Clarke Cochrane Gymnasium · Ketchikan</div>
+
+        <div class="summary-stats">
+          <div class="stat-box">
+            <span class="stat-lbl">FINAL SCORE</span>
+            <span class="stat-num gold" id="sumScore">0</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-lbl">SWISHES</span>
+            <span class="stat-num" id="sumSwishes">0</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-lbl">BEST STREAK</span>
+            <span class="stat-num" id="sumStreak">0</span>
+          </div>
+          <div class="stat-box highlight">
+            <span class="stat-lbl">KING PTS EARNED</span>
+            <span class="stat-num gold" id="sumEarned">+0</span>
+          </div>
+        </div>
+
+        <div class="summary-unlock-hint" id="summaryHint"></div>
+
+        <div class="summary-actions">
+          <button id="btnPlayAgain" class="btn-primary">PLAY AGAIN</button>
+          <button id="btnSumLocker" class="btn-gold">👟 LOCKER ROOM</button>
+          <button id="btnSumRoadTrip" class="btn-secondary">⛴️ ROAD TRIP</button>
+          <button id="btnSumHome" class="btn-ghost">MENU</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/data.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/art.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>
