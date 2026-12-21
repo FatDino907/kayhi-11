@@ -12,6 +12,7 @@ window.KayhiData = (() => {
       travelBadge: "🏠 HOME COURT",
       travelSub: "Ketchikan High School · Home of the Kings",
       usePhotoBackdrop: true,
+      backdrop: "assets/gyms/ketchikan.jpg?v=4",
       colors: {
         primary: "#581224",
         secondary: "#f5b922",
@@ -35,14 +36,15 @@ window.KayhiData = (() => {
     {
       id: "klawock",
       city: "Klawock",
-      gym: "Klawock City School Gym",
+      gym: "Klawock High School",
       team: "Klawock Chieftains",
       mascot: "Chieftains",
       isHome: false,
       cost: 35,
-      travelBadge: "⛴️ IFA Ferry to Prince of Wales",
-      travelSub: "Prince of Wales Island · Loud Island Gym",
-      usePhotoBackdrop: false,
+      travelBadge: "⛴️ IFA Ferry · Clarence Strait",
+      travelSub: "Inter-Island Ferry Authority to Prince of Wales Island",
+      usePhotoBackdrop: true,
+      backdrop: "assets/gyms/klawock.jpg?v=4",
       colors: {
         primary: "#b91c1c",
         secondary: "#18181b",
@@ -66,14 +68,15 @@ window.KayhiData = (() => {
     {
       id: "sitka",
       city: "Sitka",
-      gym: "Sitka High Gym",
+      gym: "Sitka High School",
       team: "Sitka Wolves",
       mascot: "Wolves",
       isHome: false,
       cost: 75,
       travelBadge: "✈️ Alaska Airlines Jet to Sitka",
       travelSub: "Baranof Island · Home of the Wolves",
-      usePhotoBackdrop: false,
+      usePhotoBackdrop: true,
+      backdrop: "assets/gyms/sitka.jpg?v=4",
       colors: {
         primary: "#102a5c",
         secondary: "#2563eb",
@@ -97,14 +100,15 @@ window.KayhiData = (() => {
     {
       id: "petersburg",
       city: "Petersburg",
-      gym: "Petersburg High Gym",
+      gym: "Petersburg High School",
       team: "Petersburg Vikings",
       mascot: "Vikings",
       isHome: false,
       cost: 120,
-      travelBadge: "🚢 Inside Passage Trip to Petersburg",
-      travelSub: "Mitkof Island · Little Norway Hoops",
-      usePhotoBackdrop: false,
+      travelBadge: "🚢 Inside Passage to Petersburg",
+      travelSub: "Mitkof Island · Home of the Vikings",
+      usePhotoBackdrop: true,
+      backdrop: "assets/gyms/petersburg.jpg?v=4",
       colors: {
         primary: "#1d4ed8",
         secondary: "#ffffff",
@@ -134,8 +138,9 @@ window.KayhiData = (() => {
       isHome: false,
       cost: 180,
       travelBadge: "🏔️ Region V Rival Trip to Juneau",
-      travelSub: "JDHS · Iconic George Houston Balcony",
-      usePhotoBackdrop: false,
+      travelSub: "Juneau-Douglas High School · George Houston Gym",
+      usePhotoBackdrop: true,
+      backdrop: "assets/gyms/juneau.jpg?v=4",
       specialLandmark: "george_houston",
       colors: {
         primary: "#991b1b",
@@ -162,6 +167,7 @@ window.KayhiData = (() => {
   const KICKS = [
     {
       id: "violet-reign",
+      photo: "assets/gear/shoe-violet-reign.jpg?v=4",
       name: "Violet Reign",
       cost: 0,
       tagline: "Shane's signature royal purple game kicks",
@@ -176,6 +182,7 @@ window.KayhiData = (() => {
     },
     {
       id: "glacier-ice",
+      photo: "assets/gear/shoe-glacier-ice.jpg?v=4",
       name: "Glacier Ice",
       cost: 30,
       tagline: "Icy blue, crisp white & pink court accents",
@@ -190,6 +197,7 @@ window.KayhiData = (() => {
     },
     {
       id: "kayhi-maroon",
+      photo: "assets/gear/shoe-kayhi-maroon.jpg?v=4",
       name: "Kayhi Maroon PE",
       cost: 50,
       tagline: "Player Exclusive deep maroon, white & gold",
@@ -204,6 +212,7 @@ window.KayhiData = (() => {
     },
     {
       id: "south-beach",
+      photo: "assets/gear/shoe-south-beach.jpg?v=4",
       name: "South Beach",
       cost: 80,
       tagline: "Electric teal, hot pink & sleek obsidian",
@@ -218,6 +227,7 @@ window.KayhiData = (() => {
     },
     {
       id: "kings-gold",
+      photo: "assets/gear/shoe-kings-gold.jpg?v=4",
       name: "King's Gold",
       cost: 110,
       tagline: "Royal purple, championship gold & black",
@@ -232,6 +242,7 @@ window.KayhiData = (() => {
     },
     {
       id: "bred-infrared",
+      photo: "assets/gear/shoe-bred-infrared.jpg?v=4",
       name: "Bred Infrared",
       cost: 140,
       tagline: "Stealth matte black, crimson & icy sole",
@@ -246,6 +257,7 @@ window.KayhiData = (() => {
     },
     {
       id: "volt-surge",
+      photo: "assets/gear/shoe-volt-surge.jpg?v=4",
       name: "Volt Surge",
       cost: 175,
       tagline: "Electric neon volt & obsidian blackout",
@@ -263,6 +275,7 @@ window.KayhiData = (() => {
   const BOOSTS = [
     {
       id: "glacier-rush",
+      photo: "assets/gear/boost-glacier-rush.jpg?v=4",
       name: "Glacier Rush Power Drink",
       type: "drink",
       cost: 15,
@@ -275,6 +288,7 @@ window.KayhiData = (() => {
     },
     {
       id: "king-tide",
+      photo: "assets/gear/boost-king-tide.jpg?v=4",
       name: "King Tide Energy Drink",
       type: "drink",
       cost: 20,
@@ -287,6 +301,7 @@ window.KayhiData = (() => {
     },
     {
       id: "alaskan-crunch",
+      photo: "assets/gear/boost-alaskan-crunch.jpg?v=4",
       name: "Alaskan Crunch Power Bar",
       type: "bar",
       cost: 20,
@@ -299,6 +314,7 @@ window.KayhiData = (() => {
     },
     {
       id: "honey-oat",
+      photo: "assets/gear/boost-honey-oat.jpg?v=4",
       name: "Honey-Oat Clutch Bar",
       type: "bar",
       cost: 25,

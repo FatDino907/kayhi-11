@@ -1,17 +1,44 @@
 // Rich Painterly Canvas, Illustrated Sprite & SVG Artwork Engine for Kayhi #11: King of the Arc
 window.KayhiArt = (() => {
   // ===== IMAGE ASSETS =====
-  const gymImg = new Image();
-  let gymImgReady = false;
-  gymImg.onload = () => { gymImgReady = true; };
-  gymImg.src = "assets/gym-backdrop.jpg?v=3";
+  const gymPhotos = {};
+  ["ketchikan", "klawock", "sitka", "petersburg", "juneau"].forEach((id) => {
+    const img = new Image();
+    img.src = `assets/gyms/${id}.jpg?v=4`;
+    gymPhotos[id] = img;
+  });
+
+  // Pre-rendered photorealistic pebbled leather texture for realistic basketball grain
+  const pebbleTex = (() => {
+    const off = document.createElement("canvas");
+    off.width = 128;
+    off.height = 128;
+    const pctx = off.getContext("2d");
+    pctx.clearRect(0, 0, 128, 128);
+    let s = 4242;
+    const rnd = () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
+    for (let i = 0; i < 420; i++) {
+      const px = rnd() * 128;
+      const py = rnd() * 128;
+      const rad = 0.8 + rnd() * 1.1;
+      pctx.fillStyle = "rgba(45, 14, 2, 0.26)";
+      pctx.beginPath();
+      pctx.arc(px + 0.5, py + 0.6, rad, 0, Math.PI * 2);
+      pctx.fill();
+      pctx.fillStyle = "rgba(255, 224, 178, 0.18)";
+      pctx.beginPath();
+      pctx.arc(px - 0.3, py - 0.3, rad * 0.72, 0, Math.PI * 2);
+      pctx.fill();
+    }
+    return off;
+  })();
 
   const spriteSpecs = {
-    homeSet: "assets/sprites/shane-home-set.png?v=3",
-    homeJump: "assets/sprites/shane-home-jump.png?v=3",
-    awaySet: "assets/sprites/shane-away-set.png?v=3",
-    awayJump: "assets/sprites/shane-away-jump.png?v=3",
-    defender: "assets/sprites/defender-contest.png?v=3"
+    homeSet: "assets/sprites/shane-home-set.png?v=4",
+    homeJump: "assets/sprites/shane-home-jump.png?v=4",
+    awaySet: "assets/sprites/shane-away-set.png?v=4",
+    awayJump: "assets/sprites/shane-away-jump.png?v=4",
+    defender: "assets/sprites/defender-contest.png?v=4"
   };
 
   const sprites = {};
@@ -172,20 +199,37 @@ window.KayhiArt = (() => {
   function drawArenaBackdrop(ctx, W, H, horizonY, court, camX, crowdExcitement, time) {
     const c = court.colors;
 
-    if (court.usePhotoBackdrop && gymImgReady) {
-      const imgAspect = gymImg.naturalWidth / gymImg.naturalHeight;
+    const activeGymImg = gymPhotos[court.id];
+    if (court.usePhotoBackdrop && activeGymImg && activeGymImg.complete && activeGymImg.naturalWidth > 0) {
+      const imgAspect = activeGymImg.naturalWidth / activeGymImg.naturalHeight;
       const targetH = horizonY * 1.14;
       const targetW = Math.max(W * 1.18, targetH * imgAspect);
       const drawH = targetW / imgAspect;
       const panOffset = -camX * (targetW - W) * 0.42;
       const dx = (W - targetW) * 0.5 + panOffset;
-      const dy = horizonY - drawH * 0.88;
+      const dy = horizonY - drawH * (court.id === "ketchikan" ? 0.88 : 0.84);
 
       ctx.save();
       ctx.beginPath();
       ctx.rect(0, 0, W, horizonY + 4);
       ctx.clip();
-      ctx.drawImage(gymImg, dx, dy, targetW, drawH);
+      ctx.drawImage(activeGymImg, dx, dy, targetW, drawH);
+
+      // For Juneau's George Houston Gymnasium, render crisp vector balcony lettering + Crimson Bear paws onto the real wood balcony
+      if (court.specialLandmark === "george_houston") {
+        const balY = horizonY * 0.37;
+        ctx.save();
+        ctx.font = `700 ${Math.max(15, Math.min(30, W * 0.03))}px 'Oswald', sans-serif`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = "rgba(0,0,0,0.65)";
+        ctx.fillText("GEORGE HOUSTON GYMNASIUM", W * 0.5 + panOffset * 0.45 + 2, balY + 2);
+        ctx.fillStyle = "#faf6ef";
+        ctx.fillText("GEORGE HOUSTON GYMNASIUM", W * 0.5 + panOffset * 0.45, balY);
+        drawBearPaw(ctx, W * 0.19 + panOffset * 0.45, balY, Math.min(18, horizonY * 0.048), "#dc2626");
+        drawBearPaw(ctx, W * 0.81 + panOffset * 0.45, balY, Math.min(18, horizonY * 0.048), "#dc2626");
+        ctx.restore();
+      }
 
       const topGlow = ctx.createLinearGradient(0, 0, 0, horizonY);
       topGlow.addColorStop(0, "rgba(255, 226, 160, 0.10)");
@@ -1083,15 +1127,8 @@ window.KayhiArt = (() => {
       ctx.fillRect(-r, -r, r * 2, r * 2);
       ctx.rotate(rot);
 
-      // Subtle pebbled leather texture stipples
-      ctx.fillStyle = "rgba(60, 20, 4, 0.22)";
-      for (let i = 0; i < 14; i++) {
-        const a = i * 2.39996;
-        const d = (i / 14) * r * 0.82;
-        ctx.beginPath();
-        ctx.arc(Math.cos(a) * d, Math.sin(a) * d, Math.max(0.7, r * 0.045), 0, Math.PI * 2);
-        ctx.fill();
-      }
+      // Photorealistic pebbled leather grain overlay rotating with the ball
+      ctx.drawImage(pebbleTex, -r, -r, r * 2, r * 2);
     }
 
     // Recessed black channel seams

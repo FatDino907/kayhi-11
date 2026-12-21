@@ -855,7 +855,7 @@ window.KayhiGame = (() => {
       card.className = "court-card" + (selected ? " selected" : "");
       card.innerHTML = `
         <div class="court-preview">
-          ${Art.renderCourtPreviewSVG(court)}
+          <img src="${court.backdrop}" alt="${court.gym}" class="court-photo" /><div class="court-color-bar" style="background:linear-gradient(90deg,${court.colors.primary},${court.colors.secondary});"></div>
           <span class="travel-pill">${court.travelBadge}</span>
         </div>
         <div class="court-body">
@@ -909,7 +909,7 @@ window.KayhiGame = (() => {
       const card = document.createElement("div");
       card.className = "shop-card" + (equipped ? " equipped" : "");
       card.innerHTML = `
-        <div class="shop-art">${Art.renderKickSVG(kick)}</div>
+        <div class="shop-art photo-art"><img src="${kick.photo}" alt="${kick.name}" class="gear-photo" /></div>
         <div class="shop-name">${kick.name}</div>
         <div class="shop-desc">${kick.tagline}</div>
         <button class="card-btn ${equipped ? "equipped" : unlocked ? "select" : canAfford ? "unlock" : "locked"}">
@@ -948,7 +948,7 @@ window.KayhiGame = (() => {
       const card = document.createElement("div");
       card.className = "shop-card" + (equipped ? " equipped" : "");
       card.innerHTML = `
-        <div class="shop-art">${Art.renderBoostSVG(boost)}</div>
+        <div class="shop-art photo-art"><img src="${boost.photo}" alt="${boost.name}" class="gear-photo" /></div>
         <div class="shop-meta-row">
           <span>${boost.badge}</span>
           <span>OWNED: ${owned}</span>

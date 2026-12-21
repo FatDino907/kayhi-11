@@ -923,3 +923,38 @@ html, body {
   .title-hero-text { padding-top: 18px; }
   .courts-grid, .shop-grid { grid-template-columns: 1fr; }
 }
+
+/* Studio Photorealistic Gear & Court Cards */
+.shop-art.photo-art {
+  height: 118px;
+  padding: 0;
+  background: #0d0a0c;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+}
+.gear-photo {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.22s ease;
+}
+.shop-card:hover .gear-photo {
+  transform: scale(1.04);
+}
+.court-preview {
+  height: 104px;
+}
+.court-photo {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 35%;
+  display: block;
+}
+.court-color-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 4px;
+}
