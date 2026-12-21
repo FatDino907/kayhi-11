@@ -4,7 +4,7 @@ window.KayhiArt = (() => {
   const gymPhotos = {};
   ["ketchikan", "klawock", "sitka", "petersburg", "juneau"].forEach((id) => {
     const img = new Image();
-    img.src = `assets/gyms/${id}.jpg?v=4`;
+    img.src = `assets/gyms/${id}.jpg?v=5`;
     gymPhotos[id] = img;
   });
 
@@ -34,11 +34,11 @@ window.KayhiArt = (() => {
   })();
 
   const spriteSpecs = {
-    homeSet: "assets/sprites/shane-home-set.png?v=4",
-    homeJump: "assets/sprites/shane-home-jump.png?v=4",
-    awaySet: "assets/sprites/shane-away-set.png?v=4",
-    awayJump: "assets/sprites/shane-away-jump.png?v=4",
-    defender: "assets/sprites/defender-contest.png?v=4"
+    homeSet: "assets/sprites/shane-home-set.png?v=5",
+    homeJump: "assets/sprites/shane-home-jump.png?v=5",
+    awaySet: "assets/sprites/shane-away-set.png?v=5",
+    awayJump: "assets/sprites/shane-away-jump.png?v=5",
+    defender: "assets/sprites/defender-contest.png?v=5"
   };
 
   const sprites = {};

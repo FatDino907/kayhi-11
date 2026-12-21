@@ -958,3 +958,157 @@ html, body {
   bottom: 0;
   height: 4px;
 }
+
+/* ===== CHALLENGE UPGRADES (DIFFICULTY, CLUTCH, PUMP FAKE, AWAY PRESSURE) ===== */
+.diff-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.diff-toggle {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+  padding: 4px;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+.diff-btn {
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.78);
+  padding: 8px 6px;
+  font-family: 'Oswald', sans-serif;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+.diff-btn:hover { background: rgba(255, 255, 255, 0.08); }
+.diff-btn.active {
+  background: linear-gradient(135deg, #8b1e3b, #581224);
+  border-color: var(--gold);
+  color: #fff;
+  box-shadow: 0 3px 10px rgba(88, 18, 36, 0.5);
+}
+.diff-btn[data-diff="finals"].active {
+  background: linear-gradient(135deg, #f5b922, #b45309);
+  color: #1f0a10;
+  border-color: #fef08a;
+}
+.diff-mult {
+  font-size: 10px;
+  font-weight: 800;
+  opacity: 0.88;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.28);
+}
+.diff-btn[data-diff="finals"].active .diff-mult {
+  background: rgba(31, 10, 16, 0.2);
+}
+
+.hud-meta-chips {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.diff-chip {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(88, 18, 36, 0.85);
+  border: 1px solid rgba(245, 185, 34, 0.5);
+  color: var(--gold-bright);
+}
+.clutch-chip {
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: rgba(220, 38, 38, 0.92);
+  border: 1px solid #fecaca;
+  color: #fff;
+  animation: clutchPulse 0.65s ease-in-out infinite alternate;
+}
+
+.scoreboard-plate.clutch-active {
+  border-color: #ef4444;
+  box-shadow: 0 0 24px rgba(239, 68, 68, 0.72), 0 6px 22px rgba(0, 0, 0, 0.65);
+  animation: clutchPulse 0.65s ease-in-out infinite alternate;
+}
+@keyframes clutchPulse {
+  from { transform: scale(1); filter: brightness(1); }
+  to { transform: scale(1.03); filter: brightness(1.18); }
+}
+
+.hud-bottom {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.pump-fake-btn {
+  pointer-events: auto;
+  padding: 9px 18px;
+  border-radius: 999px;
+  border: 1.5px solid #fde047;
+  background: linear-gradient(135deg, rgba(245, 185, 34, 0.94), rgba(217, 119, 6, 0.95));
+  color: #1f0a10;
+  font-family: 'Oswald', sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5), 0 0 16px rgba(245, 185, 34, 0.45);
+  transition: transform 0.12s, filter 0.15s;
+}
+.pump-fake-btn:hover { filter: brightness(1.08); }
+.pump-fake-btn:active { transform: scale(0.94); }
+.pump-fake-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.key-cap {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: rgba(31, 10, 16, 0.2);
+}
+
+.court-pressure {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: #fca5a5;
+  margin-bottom: 4px;
+}
+.court-pressure.home {
+  color: #86efac;
+}
+
+.summary-diff {
+  display: inline-block;
+  padding: 3px 11px;
+  border-radius: 999px;
+  background: rgba(245, 185, 34, 0.15);
+  border: 1px solid rgba(245, 185, 34, 0.45);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--gold-bright);
+  margin-bottom: 12px;
+}

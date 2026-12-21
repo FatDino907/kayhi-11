@@ -195,6 +195,52 @@ window.KayhiAudio = (() => {
     });
   }
 
+  function playBlock() {
+    const c = ensureCtx();
+    if (!c || !noiseBuf) return;
+    const now = c.currentTime;
+    // Heavy leather slap + low thud
+    const osc = c.createOscillator();
+    const g = c.createGain();
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(190, now);
+    osc.frequency.exponentialRampToValueAtTime(48, now + 0.14);
+    g.gain.setValueAtTime(0.36, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+    osc.connect(g).connect(c.destination);
+    osc.start(now);
+    osc.stop(now + 0.17);
+
+    const src = c.createBufferSource();
+    src.buffer = noiseBuf;
+    const filt = c.createBiquadFilter();
+    filt.type = "bandpass";
+    filt.frequency.value = 1100;
+    const gn = c.createGain();
+    gn.gain.setValueAtTime(0.28, now);
+    gn.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+    src.connect(filt).connect(gn).connect(c.destination);
+    src.start(now);
+    src.stop(now + 0.13);
+  }
+
+  function playPumpFake() {
+    const c = ensureCtx();
+    if (!c) return;
+    const now = c.currentTime;
+    const osc = c.createOscillator();
+    const g = c.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(420, now);
+    osc.frequency.exponentialRampToValueAtTime(680, now + 0.08);
+    g.gain.setValueAtTime(0.09, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+    osc.connect(g).connect(c.destination);
+    osc.start(now);
+    osc.stop(now + 0.1);
+    playSqueak();
+  }
+
   function playUnlock() {
     const c = ensureCtx();
     if (!c) return;
@@ -223,6 +269,8 @@ window.KayhiAudio = (() => {
     playCrowdCheer,
     playPepStinger,
     playBuzzer,
+    playBlock,
+    playPumpFake,
     playUnlock
   };
 })();

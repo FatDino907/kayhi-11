@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@500;600;700;800&family=Oswald:wght@600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=4" />
+  <link rel="stylesheet" href="style.css?v=5" />
 </head>
 <body>
   <div id="app">
@@ -32,7 +32,7 @@
           </div>
         </div>
 
-        <div class="scoreboard-plate">
+        <div class="scoreboard-plate" id="scoreboardPlate">
           <div class="sb-col">
             <span class="sb-label" id="sbLeftLabel">SCORE</span>
             <span class="sb-val gold" id="sbScore">0</span>
@@ -72,6 +72,7 @@
           <span class="rival-matchup" id="rivalMatchup">KAYHI 68 · JUNEAU 70</span>
           <span class="round-pill" id="buzzerRound">ROUND 1</span>
         </div>
+        <div class="hud-meta-chips"><span id="hudDiffBadge" class="diff-chip">VARSITY · 1.5× PTS</span><span id="clutchBadge" class="clutch-chip hidden">🔥 CLUTCH TIME</span></div>
         <div id="activeBoostsBar" class="active-boosts-bar"></div>
       </div>
 
@@ -80,16 +81,19 @@
       <!-- Floating callout (SWISH!, ON FIRE!, BUZZER BEATER!) -->
       <div id="callout" class="callout hidden"></div>
 
-      <!-- Bottom control hint -->
-      <div id="controlHint" class="control-hint">
+      <!-- Bottom action row (Pump Fake button in Buzzer-Beater + control hint) -->
+      <div class="hud-bottom">
+        <button id="btnPumpFake" class="pump-fake-btn hidden" type="button">⚡ PUMP FAKE <span class="key-cap">F</span></button>
+        <div id="controlHint" class="control-hint">
         HOLD ANYWHERE (or SPACE) &amp; RELEASE IN THE GREEN ZONE
+        </div>
       </div>
     </div>
 
     <!-- TITLE SCREEN OVERLAY -->
     <div id="titleScreen" class="overlay title-overlay">
       <div class="title-bg">
-        <img src="assets/hero-title.jpg?v=4" alt="Shane Stahl #11 Kayhi Kings" class="title-hero-img" />
+        <img src="assets/hero-title.jpg?v=5" alt="Shane Stahl #11 Kayhi Kings" class="title-hero-img" />
         <div class="title-scrim"></div>
       </div>
 
@@ -132,6 +136,16 @@
               <div class="mode-title">BUZZER-BEATER</div>
               <div class="mode-desc">Beat the Clock &amp; Defender · Best: <strong id="bestBuzzer">0</strong></div>
             </button>
+          </div>
+
+          <!-- Difficulty Tier Selector -->
+          <div class="diff-bar">
+            <span class="q-label">DIFFICULTY TIER</span>
+            <div class="diff-toggle" id="diffToggle">
+              <button class="diff-btn" data-diff="jv" type="button">JV <span class="diff-mult">1.0×</span></button>
+              <button class="diff-btn active" data-diff="varsity" type="button">VARSITY <span class="diff-mult">1.5×</span></button>
+              <button class="diff-btn" data-diff="finals" type="button">REGION V FINALS <span class="diff-mult">2.25×</span></button>
+            </div>
           </div>
 
           <!-- Quick Customization + Navigation Row -->
@@ -214,6 +228,7 @@
         <div class="summary-badge" id="summaryBadge">FINAL BUZZER</div>
         <h2 class="summary-title" id="summaryTitle">STAHL #11 LIGHTS IT UP!</h2>
         <div class="summary-court" id="summaryCourt">Clarke Cochrane Gymnasium · Ketchikan</div>
+        <div class="summary-diff" id="summaryDiff">VARSITY · 1.5× KING PTS</div>
 
         <div class="summary-stats">
           <div class="stat-box">
@@ -246,9 +261,9 @@
     </div>
   </div>
 
-  <script src="js/data.js?v=4"></script>
-  <script src="js/audio.js?v=4"></script>
-  <script src="js/art.js?v=4"></script>
-  <script src="js/game.js?v=4"></script>
+  <script src="js/data.js?v=5"></script>
+  <script src="js/audio.js?v=5"></script>
+  <script src="js/art.js?v=5"></script>
+  <script src="js/game.js?v=5"></script>
 </body>
 </html>
