@@ -426,6 +426,17 @@ window.KayhiData = (() => {
     }
   }
 
+  function resetState() {
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // ignore storage errors
+    }
+    state = structuredClone(defaultState);
+    saveState();
+    return state;
+  }
+
   function getCourt(id = state.selectedCourt) {
     return COURTS.find((c) => c.id === id) || COURTS[0];
   }
@@ -446,6 +457,7 @@ window.KayhiData = (() => {
     RIVALS,
     get state() { return state; },
     saveState,
+    resetState,
     getCourt,
     getKick,
     getDifficulty

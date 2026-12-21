@@ -1112,3 +1112,38 @@ html, body {
   color: var(--gold-bright);
   margin-bottom: 12px;
 }
+
+/* Title screen Reset Progress button */
+.title-reset-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 8px;
+}
+.reset-progress-btn {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: rgba(255, 245, 235, 0.72);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  padding: 6px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.reset-progress-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+}
+.reset-progress-btn.armed {
+  background: rgba(214, 48, 49, 0.28);
+  border-color: rgba(255, 107, 107, 0.85);
+  color: #ffd6d6;
+}
+.reset-progress-btn.done {
+  background: rgba(39, 174, 96, 0.28);
+  border-color: rgba(46, 204, 113, 0.8);
+  color: #d4ffe5;
+}

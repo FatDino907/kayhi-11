@@ -1194,6 +1194,35 @@ window.KayhiGame = (() => {
     el.roadTripModal.classList.add("hidden");
   });
 
+  // Reset Progress button (2-tap confirm so nobody wipes progress accidentally)
+  const btnResetProgress = document.getElementById("btnResetProgress");
+  let resetArmedTimer = null;
+  if (btnResetProgress) {
+    btnResetProgress.addEventListener("click", () => {
+      if (!btnResetProgress.classList.contains("armed")) {
+        btnResetProgress.classList.remove("done");
+        btnResetProgress.classList.add("armed");
+        btnResetProgress.textContent = "Tap again to reset all progress";
+        clearTimeout(resetArmedTimer);
+        resetArmedTimer = setTimeout(() => {
+          btnResetProgress.classList.remove("armed");
+          btnResetProgress.textContent = "↺ Reset Progress";
+        }, 4000);
+        return;
+      }
+      clearTimeout(resetArmedTimer);
+      Data.resetState();
+      btnResetProgress.classList.remove("armed");
+      btnResetProgress.classList.add("done");
+      btnResetProgress.textContent = "✓ Fresh start!";
+      updateTitleUI();
+      setTimeout(() => {
+        btnResetProgress.classList.remove("done");
+        btnResetProgress.textContent = "↺ Reset Progress";
+      }, 2200);
+    });
+  }
+
   document.getElementById("btnOpenLocker").addEventListener("click", () => {
     renderLockerRoom();
     el.lockerModal.classList.remove("hidden");
