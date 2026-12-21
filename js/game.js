@@ -1215,7 +1215,7 @@ window.KayhiGame = (() => {
       btnResetProgress.classList.remove("armed");
       btnResetProgress.classList.add("done");
       btnResetProgress.textContent = "✓ Fresh start!";
-      updateTitleUI();
+      syncUI();
       setTimeout(() => {
         btnResetProgress.classList.remove("done");
         btnResetProgress.textContent = "↺ Reset Progress";
