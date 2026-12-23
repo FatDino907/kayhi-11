@@ -821,14 +821,15 @@ window.KayhiArt = (() => {
     ctx.strokeStyle = buzzerFlash > 0 ? "#ef4444" : "#52525b";
     ctx.lineWidth = 2.2;
     ctx.stroke();
-    ctx.fillStyle = buzzerFlash > 0 ? "#ff3b3b" : "#ff5a36";
-    ctx.shadowColor = "rgba(255, 70, 40, 0.7)";
-    ctx.shadowBlur = 8;
-    ctx.font = "700 19px 'Bebas Neue', monospace";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(clockText, x, scY + scH * 0.54);
-    ctx.shadowBlur = 0;
+    // Dark LED glass face
+    ctx.fillStyle = "#050507";
+    roundRectPath(ctx, scX + 3, scY + 3, scW - 6, scH - 6, 3);
+    ctx.fill();
+    const ledCol = buzzerFlash > 0 ? (Math.sin(buzzerFlash * 40) > 0 ? "#ff2a2a" : "#7f1d1d") : "#ff4a2a";
+    drawSegText(ctx, clockText, x, scY + scH * 0.52, scH * 0.66, ledCol, { glow: 9 });
+    // glass reflection across the LED face
+    ctx.fillStyle = "rgba(255,255,255,0.06)";
+    ctx.fillRect(scX + 3, scY + 3, scW - 6, (scH - 6) * 0.4);
 
     // Tempered Glass Backboard with layered blue-white reflections
     const glassGrad = ctx.createLinearGradient(bx, by, bx + boardW, by + boardH);
@@ -924,72 +925,173 @@ window.KayhiArt = (() => {
     ctx.restore();
   }
 
-  function drawHoopFront(ctx, hoop, netWave) {
+  // netState: { amp, kind: "swish" | "rim", t (seconds since impact), rimShake }
+  function drawHoopFront(ctx, hoop, netState) {
     const { x, y, rimR } = hoop;
+    const ns = typeof netState === "number" ? { amp: netState, kind: "swish", t: 0 } : (netState || { amp: 0, kind: "swish", t: 0 });
+    const amp = Math.max(0, Math.min(1.2, ns.amp || 0));
+    const tt = ns.t || 0;
+    const isRim = ns.kind === "rim";
     const netH = rimR * 1.44;
 
     ctx.save();
-    const hooks = 9;
-    const topPts = [];
-    const mid1Pts = [];
-    const mid2Pts = [];
-    const botPts = [];
+    const hooks = 12;
+    const ROWS = 5;
+    const grid = [];
+    for (let j = 0; j <= ROWS; j++) {
+      const v = j / ROWS;
+      const row = [];
+      for (let i = 0; i <= hooks; i++) {
+        const u = i / hooks;
+        const angle = u * Math.PI;
+        const nx = Math.cos(angle);
+        // resting tapered net profile (front half)
+        const width = rimR * (0.95 - 0.42 * v);
+        let px = x - nx * width;
+        let py = y + Math.sin(angle) * rimR * 0.24 * (1 - v) + netH * v;
 
-    for (let i = 0; i <= hooks; i++) {
-      const t = i / hooks;
-      const angle = t * Math.PI;
-      const nx = Math.cos(angle);
-      const flare = Math.sin(netWave * Math.PI) * 7.5 * (i % 2 === 0 ? 1 : -0.6);
-      const lift = Math.sin(netWave * Math.PI) * 6.5;
-      const sway = Math.sin(netWave * Math.PI * 2.5 + i) * 5.5 * netWave;
-
-      topPts.push({ x: x - nx * rimR * 0.94, y: y + Math.sin(angle) * rimR * 0.22 });
-      mid1Pts.push({ x: x - nx * (rimR * 0.78 + flare * 0.4) + sway * 0.5, y: y + netH * 0.36 - lift * 0.4 });
-      mid2Pts.push({ x: x - nx * (rimR * 0.64 + flare * 0.8) + sway, y: y + netH * 0.72 - lift * 0.7 });
-      botPts.push({ x: x - nx * (rimR * 0.54 + flare) + sway * 1.3, y: y + netH - lift });
+        if (amp > 0.001) {
+          if (!isRim) {
+            // Clean swish: rope mesh ripples downward in a traveling wave, then snaps back up
+            const travel = Math.sin(tt * 16 - v * 5.2);
+            const snap = Math.cos(tt * 11);
+            py += amp * v * (rimR * 0.30 * Math.max(0, snap) + rimR * 0.16 * travel);
+            py -= amp * v * rimR * 0.14 * Math.max(0, -snap);
+            const bulge = Math.sin(v * Math.PI) * amp * rimR * 0.20 * (0.6 + 0.4 * travel);
+            px += -nx * bulge;
+            px += Math.sin(tt * 19 + i * 1.3 + v * 3) * amp * 1.6 * v;
+          } else {
+            // Rim / bank shot: net rattles side to side and the rim kicks
+            const ratt = Math.sin(tt * 34 + v * 2.0) * Math.exp(-tt * 2.2);
+            px += ratt * amp * rimR * 0.22 * (0.35 + v);
+            py += Math.abs(Math.sin(tt * 28 + i)) * amp * rimR * 0.06 * v;
+          }
+        }
+        row.push({ x: px, y: py });
+      }
+      grid.push(row);
     }
 
-    // Subtle shadow pass behind woven nylon net for depth
-    ctx.strokeStyle = "rgba(0, 0, 0, 0.28)";
-    ctx.lineWidth = 2.8;
-    ctx.lineCap = "round";
-    const drawRow = (rowA, rowB, ox = 0, oy = 0) => {
-      for (let i = 0; i < hooks; i++) {
-        ctx.beginPath();
-        ctx.moveTo(rowA[i].x + ox, rowA[i].y + oy);
-        ctx.lineTo(rowB[i + 1].x + ox, rowB[i + 1].y + oy);
-        ctx.moveTo(rowA[i + 1].x + ox, rowA[i + 1].y + oy);
-        ctx.lineTo(rowB[i].x + ox, rowB[i].y + oy);
-        ctx.stroke();
+    const drawMesh = (ox, oy) => {
+      for (let j = 0; j < ROWS; j++) {
+        const A = grid[j], B = grid[j + 1];
+        // diamond rope mesh: alternating diagonals between rows
+        for (let i = 0; i < hooks; i++) {
+          ctx.beginPath();
+          ctx.moveTo(A[i].x + ox, A[i].y + oy);
+          ctx.lineTo(B[i + 1].x + ox, B[i + 1].y + oy);
+          ctx.moveTo(A[i + 1].x + ox, A[i + 1].y + oy);
+          ctx.lineTo(B[i].x + ox, B[i].y + oy);
+          ctx.stroke();
+        }
       }
+      // knotted bottom loops
+      const L = grid[ROWS];
+      ctx.beginPath();
+      for (let i = 0; i < hooks; i++) {
+        const mx = (L[i].x + L[i + 1].x) / 2;
+        ctx.moveTo(L[i].x + ox, L[i].y + oy);
+        ctx.quadraticCurveTo(mx + ox, L[i].y + rimR * 0.16 + oy, L[i + 1].x + ox, L[i + 1].y + oy);
+      }
+      ctx.stroke();
     };
-    drawRow(topPts, mid1Pts, 1, 1.5);
-    drawRow(mid1Pts, mid2Pts, 1, 1.5);
-    drawRow(mid2Pts, botPts, 1, 1.5);
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = "rgba(0, 0, 0, 0.26)";
+    ctx.lineWidth = Math.max(2.2, rimR * 0.085);
+    drawMesh(1, 1.6);
+    ctx.strokeStyle = "rgba(252, 250, 246, 0.95)";
+    ctx.lineWidth = Math.max(1.5, rimR * 0.058);
+    drawMesh(0, 0);
+    // subtle cord shading on the lit side
+    ctx.strokeStyle = "rgba(214, 208, 198, 0.55)";
+    ctx.lineWidth = Math.max(0.6, rimR * 0.02);
+    drawMesh(-0.4, -0.4);
 
-    ctx.strokeStyle = "rgba(250, 248, 244, 0.94)";
-    ctx.lineWidth = 1.9;
-    drawRow(topPts, mid1Pts);
-    drawRow(mid1Pts, mid2Pts);
-    drawRow(mid2Pts, botPts);
-
-    // Front half of orange breakaway rim with bright metallic specular highlight
+    // Front half of orange breakaway rim (rattles on rim/bank shots)
+    const rimKick = isRim ? Math.sin(tt * 40) * amp * rimR * 0.05 : 0;
     ctx.strokeStyle = "#ea580c";
     ctx.lineWidth = 6.2;
     ctx.beginPath();
-    ctx.ellipse(x, y, rimR, rimR * 0.27, 0, 0, Math.PI);
+    ctx.ellipse(x, y + rimKick, rimR, rimR * 0.27, 0, 0, Math.PI);
     ctx.stroke();
 
     ctx.strokeStyle = "#fed7aa";
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.ellipse(x, y - 1.2, rimR * 0.96, rimR * 0.23, 0, 0.16, Math.PI - 0.16);
+    ctx.ellipse(x, y - 1.2 + rimKick, rimR * 0.96, rimR * 0.23, 0, 0.16, Math.PI - 0.16);
     ctx.stroke();
     ctx.restore();
   }
 
+  // ===== 7-SEGMENT LED DIGITS =====
+  const SEG_MAP = {
+    "0": "abcdef", "1": "bc", "2": "abged", "3": "abgcd", "4": "fgbc",
+    "5": "afgcd", "6": "afgedc", "7": "abc", "8": "abcdefg", "9": "abcdfg",
+    "-": "g", " ": ""
+  };
+  function segPoly(ctx, pts) {
+    ctx.beginPath();
+    pts.forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py)));
+    ctx.closePath();
+    ctx.fill();
+  }
+  function drawSegDigit(ctx, x, y, w, h, ch, on, off) {
+    const t = Math.max(1.6, w * 0.2);
+    const g = t * 0.18;
+    const m = h / 2;
+    const hw = t / 2;
+    const horiz = (yy) => [[x + g, yy], [x + g + hw, yy - hw], [x + w - g - hw, yy - hw], [x + w - g, yy], [x + w - g - hw, yy + hw], [x + g + hw, yy + hw]];
+    const vert = (xx, y0, y1) => [[xx, y0 + g], [xx + hw, y0 + g + hw], [xx + hw, y1 - g - hw], [xx, y1 - g], [xx - hw, y1 - g - hw], [xx - hw, y0 + g + hw]];
+    const segs = {
+      a: horiz(y + hw),
+      g: horiz(y + m),
+      d: horiz(y + h - hw),
+      f: vert(x + hw, y, y + m),
+      b: vert(x + w - hw, y, y + m),
+      e: vert(x + hw, y + m, y + h),
+      c: vert(x + w - hw, y + m, y + h)
+    };
+    const lit = SEG_MAP[ch] !== undefined ? SEG_MAP[ch] : "";
+    for (const k of "abcdefg") {
+      ctx.fillStyle = lit.includes(k) ? on : off;
+      segPoly(ctx, segs[k]);
+    }
+  }
+  // Draws a 7-seg string centered at cx; supports "."
+  function drawSegText(ctx, text, cx, cy, h, color, opts = {}) {
+    const str = String(text);
+    const w = h * 0.56;
+    const gap = h * 0.14;
+    const dotW = h * 0.2;
+    let total = 0;
+    for (const ch of str) total += ch === "." ? dotW + gap : w + gap;
+    total -= gap;
+    let x = cx - total / 2;
+    const y = cy - h / 2;
+    const slant = opts.slant === undefined ? 0.06 : opts.slant;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.transform(1, 0, -slant, 1, -cx, -cy);
+    ctx.shadowColor = color;
+    ctx.shadowBlur = opts.glow === undefined ? h * 0.35 : opts.glow;
+    for (const ch of str) {
+      if (ch === ".") {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(x + dotW / 2, y + h - dotW * 0.45, dotW * 0.42, 0, Math.PI * 2);
+        ctx.fill();
+        x += dotW + gap;
+      } else {
+        drawSegDigit(ctx, x, y, w, h, ch, color, opts.off || "rgba(255,255,255,0.055)");
+        x += w + gap;
+      }
+    }
+    ctx.restore();
+  }
+
   // ===== 4. PAINTERLY ILLUSTRATED SHANE STAHL #11 SPRITE RENDERER =====
-  function drawShane(ctx, px, py, scale, anim, jerseyMode, kick, holdBall, isMoneyBall, onFire) {
+  function drawShane(ctx, px, py, scale, anim, jerseyMode, kick, holdBall, isMoneyBall, onFire, holdStar = false) {
     const crouch = anim.crouch || 0;
     const jumpY = anim.jumpY || 0;
     const rel = anim.release || 0;
@@ -1040,7 +1142,7 @@ window.KayhiArt = (() => {
       if (holdBall && !isJumping) {
         const bx = (jerseyMode === "home" ? 26 : -22) * scale;
         const by = -drawH * (0.68 + crouch * 0.05);
-        drawBall(ctx, bx, by, 15 * scale, 0, isMoneyBall, onFire);
+        drawBall(ctx, bx, by, 15 * scale, 0, isMoneyBall && !holdStar, onFire, !!holdStar);
       }
     }
 
@@ -1083,7 +1185,7 @@ window.KayhiArt = (() => {
   }
 
   // ===== 6. PEBBLED LEATHER BASKETBALL & KAYHI MONEY BALL =====
-  function drawBall(ctx, x, y, r, rot, isMoney = false, onFire = false) {
+  function drawBall(ctx, x, y, r, rot, isMoney = false, onFire = false, isStar = false) {
     ctx.save();
     ctx.translate(x, y);
 
@@ -1104,19 +1206,62 @@ window.KayhiArt = (() => {
     ctx.save();
     ctx.clip();
 
-    if (isMoney) {
-      const mg = ctx.createRadialGradient(-r * 0.3, -r * 0.3, r * 0.1, 0, 0, r * 1.15);
-      mg.addColorStop(0, "#fffbeb");
-      mg.addColorStop(0.45, "#f5b922");
-      mg.addColorStop(1, "#581224");
-      ctx.fillStyle = mg;
+    if (isStar) {
+      // Deep Range Starry Ball: midnight-blue leather with crisp white stars (3 pts)
+      const sg = ctx.createRadialGradient(-r * 0.3, -r * 0.3, r * 0.1, 0, 0, r * 1.15);
+      sg.addColorStop(0, "#3b5bd9");
+      sg.addColorStop(0.5, "#1e3a8a");
+      sg.addColorStop(1, "#0b1437");
+      ctx.fillStyle = sg;
       ctx.fillRect(-r, -r, r * 2, r * 2);
-
+      ctx.drawImage(pebbleTex, -r, -r, r * 2, r * 2);
       ctx.rotate(rot);
-      ctx.fillStyle = "#6b152c";
-      ctx.fillRect(-r, -r * 0.36, r * 2, r * 0.72);
-      ctx.fillStyle = "#faf6ef";
-      ctx.fillRect(-r * 0.32, -r, r * 0.64, r * 2);
+      ctx.fillStyle = "#f8fafc";
+      const star = (sx, sy, sr) => {
+        ctx.beginPath();
+        for (let k = 0; k < 10; k++) {
+          const a = -Math.PI / 2 + (k * Math.PI) / 5;
+          const rr = k % 2 === 0 ? sr : sr * 0.45;
+          ctx.lineTo(sx + Math.cos(a) * rr, sy + Math.sin(a) * rr);
+        }
+        ctx.closePath();
+        ctx.fill();
+      };
+      star(0, -r * 0.5, r * 0.26);
+      star(-r * 0.52, r * 0.28, r * 0.24);
+      star(r * 0.52, r * 0.28, r * 0.24);
+      ctx.fillStyle = "#dc2626";
+      ctx.fillRect(-r, r * 0.72, r * 2, r * 0.16);
+    } else if (isMoney) {
+      // Classic red / white / blue All-Star Money Ball (2 pts)
+      ctx.rotate(rot);
+      ctx.fillStyle = "#f8fafc";
+      ctx.fillRect(-r, -r, r * 2, r * 2);
+      ctx.fillStyle = "#b91c1c";
+      ctx.beginPath();
+      ctx.moveTo(-r, -r);
+      ctx.lineTo(r, -r);
+      ctx.lineTo(r, -r * 0.28);
+      ctx.lineTo(-r, r * 0.18);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#1d4ed8";
+      ctx.beginPath();
+      ctx.moveTo(-r, r * 0.42);
+      ctx.lineTo(r, -r * 0.04);
+      ctx.lineTo(r, r);
+      ctx.lineTo(-r, r);
+      ctx.closePath();
+      ctx.fill();
+      ctx.rotate(-rot);
+      ctx.drawImage(pebbleTex, -r, -r, r * 2, r * 2);
+      // glossy clear-coat shading
+      const shade = ctx.createRadialGradient(-r * 0.35, -r * 0.35, r * 0.1, 0, 0, r * 1.1);
+      shade.addColorStop(0, "rgba(255,255,255,0.18)");
+      shade.addColorStop(0.6, "rgba(0,0,0,0)");
+      shade.addColorStop(1, "rgba(0,0,0,0.45)");
+      ctx.fillStyle = shade;
+      ctx.fillRect(-r, -r, r * 2, r * 2);
     } else {
       const bg = ctx.createRadialGradient(-r * 0.34, -r * 0.34, r * 0.08, 0, 0, r * 1.15);
       bg.addColorStop(0, "#fdba74");
@@ -1156,14 +1301,14 @@ window.KayhiArt = (() => {
     ctx.fill();
 
     ctx.restore();
-    ctx.strokeStyle = isMoney ? "#fde047" : "rgba(40, 14, 4, 0.62)";
-    ctx.lineWidth = isMoney ? 1.8 : 1.1;
+    ctx.strokeStyle = isStar ? "#fde047" : isMoney ? "#1e3a8a" : "rgba(40, 14, 4, 0.62)";
+    ctx.lineWidth = isMoney || isStar ? 1.8 : 1.1;
     ctx.stroke();
     ctx.restore();
   }
 
   // ===== 7. BRUSHED-CHROME 3-POINT BALL RACK WITH CASTER WHEELS =====
-  function drawBallRack(ctx, rx, ry, scale, ballsLeft) {
+  function drawBallRack(ctx, rx, ry, scale, ballsLeft, opts = {}) {
     ctx.save();
     ctx.translate(rx, ry);
 
@@ -1213,10 +1358,10 @@ window.KayhiArt = (() => {
 
     // Remaining balls resting on top rail
     for (let i = 0; i < ballsLeft; i++) {
-      const isMoney = i === 0;
+      const isMoney = opts.star ? false : i === 0;
       const bx = (-15 + (ballsLeft - 1 - i) * 10) * scale;
       const by = -73 * scale;
-      drawBall(ctx, bx, by, 11 * scale, i * 0.7, isMoney, false);
+      drawBall(ctx, bx, by, 11 * scale, i * 0.7, isMoney, false, !!opts.star);
     }
     ctx.restore();
   }
@@ -1298,6 +1443,114 @@ window.KayhiArt = (() => {
     ctx.fill();
 
     ctx.restore();
+  }
+
+  // ===== 5 REALISTIC 3-POINT CONTEST RACK STANDS SET ON THE HARDWOOD ARC =====
+  // stands: [{ camX, ballsLeft, money, star, state: "done"|"current"|"todo", label }]
+  function drawArcRackStands(ctx, W, H, horizonY, camX, stands, time) {
+    const courtH = H - horizonY;
+    const items = stands.map((st, i) => {
+      const rel = st.camX - camX;
+      const depth = 0.40 + Math.abs(st.camX) * 0.06; // corners slightly nearer camera
+      const x = W * 0.5 + rel * W * 0.60 + camX * W * 0.05;
+      const y = horizonY + courtH * depth;
+      const sc = (0.62 + depth * 0.62) * Math.max(0.85, Math.min(1.2, W / 520));
+      return { ...st, i, x, y, sc };
+    }).sort((a, b) => a.y - b.y);
+
+    items.forEach((st) => {
+      const { x, y, sc } = st;
+      if (x < -60 || x > W + 60) return;
+      ctx.save();
+      ctx.translate(x, y);
+
+      // floor reflection + contact shadow on glossy hardwood
+      ctx.save();
+      ctx.globalAlpha = 0.16;
+      ctx.translate(0, 3 * sc);
+      ctx.scale(1, -0.35);
+      ctx.fillStyle = "#94a3b8";
+      ctx.fillRect(-20 * sc, -50 * sc, 40 * sc, 50 * sc);
+      ctx.restore();
+      const sh = ctx.createRadialGradient(0, 2 * sc, 1, 0, 2 * sc, 30 * sc);
+      sh.addColorStop(0, "rgba(20, 8, 2, 0.45)");
+      sh.addColorStop(1, "rgba(20, 8, 2, 0)");
+      ctx.fillStyle = sh;
+      ctx.beginPath();
+      ctx.ellipse(0, 2 * sc, 30 * sc, 7 * sc, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // current-rack spotlight ring
+      if (st.state === "current") {
+        const pulse = 0.55 + Math.sin(time * 5) * 0.2;
+        ctx.strokeStyle = st.star ? "rgba(147, 197, 253," + pulse + ")" : "rgba(253, 224, 71," + pulse + ")";
+        ctx.lineWidth = 2.2 * sc;
+        ctx.beginPath();
+        ctx.ellipse(0, 2 * sc, 32 * sc, 9 * sc, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // rubber feet
+      ctx.fillStyle = "#111113";
+      [[-19, 0], [19, 0]].forEach(([fx, fy]) => {
+        ctx.beginPath();
+        ctx.ellipse(fx * sc, fy, 4.5 * sc, 2.4 * sc, 0, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // chrome A-frame stand with two ball cradles
+      const chrome = ctx.createLinearGradient(-22 * sc, 0, 22 * sc, 0);
+      chrome.addColorStop(0, "#52525b");
+      chrome.addColorStop(0.3, "#f4f4f5");
+      chrome.addColorStop(0.55, "#a1a1aa");
+      chrome.addColorStop(0.8, "#e4e4e7");
+      chrome.addColorStop(1, "#3f3f46");
+      ctx.strokeStyle = chrome;
+      ctx.lineWidth = 3.2 * sc;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(-19 * sc, 0); ctx.lineTo(-17 * sc, -48 * sc);
+      ctx.lineTo(17 * sc, -48 * sc); ctx.lineTo(19 * sc, 0);
+      ctx.moveTo(-18 * sc, -24 * sc); ctx.lineTo(18 * sc, -24 * sc);
+      ctx.stroke();
+      // lower shelf lip
+      ctx.strokeStyle = "rgba(30,30,35,0.7)";
+      ctx.lineWidth = 1 * sc;
+      ctx.beginPath();
+      ctx.moveTo(-18 * sc, -22 * sc); ctx.lineTo(18 * sc, -22 * sc);
+      ctx.stroke();
+
+      // balls: lower shelf holds standard balls, top rail holds the money/star ball at the end
+      const left = Math.max(0, st.ballsLeft);
+      const positions = [
+        [-11, -31], [0, -31], [11, -31], // lower shelf (front)
+        [-6, -55], [6, -55]              // top rail
+      ];
+      // draw from back (top rail) to front
+      const order = [3, 4, 0, 1, 2];
+      let drawn = 0;
+      order.forEach((pi) => {
+        if (drawn >= left) return;
+        drawn++;
+        const [bx, by] = positions[pi];
+        const isFeature = pi === 4; // last ball on the top rail is the Money / Starry ball
+        drawBall(ctx, bx * sc, by * sc, 6.4 * sc, pi * 0.9, isFeature && !st.star && st.money !== false, false, isFeature && !!st.star);
+      });
+
+      // small rack number plate on the front leg
+      ctx.fillStyle = st.state === "done" ? "#14532d" : st.star ? "#1e3a8a" : "#581224";
+      roundRectPath(ctx, -8 * sc, -21 * sc, 16 * sc, 8 * sc, 1.5 * sc);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(253, 224, 71, 0.8)";
+      ctx.lineWidth = 0.8 * sc;
+      ctx.stroke();
+      ctx.fillStyle = "#fde047";
+      ctx.font = "700 " + Math.max(5, 6 * sc) + "px 'Oswald', sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(st.star ? "★" : String(st.i + 1), 0, -17 * sc);
+      ctx.restore();
+    });
   }
 
   // ===== 9. RICH SVG ILLUSTRATIONS FOR LOCKER ROOM & ROAD TRIP =====
@@ -1411,6 +1664,8 @@ window.KayhiArt = (() => {
     drawDefender,
     drawBall,
     drawBallRack,
+    drawArcRackStands,
+    drawSegText,
     drawShotMeter,
     renderKickSVG,
     renderBoostSVG,

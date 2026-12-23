@@ -86,12 +86,28 @@ window.KayhiGame = (() => {
   let shakeTime = 0;
   let crowdExcitement = 0;
   let netWave = 0;
+  let netKind = "swish"; // "swish" ripple | "rim" rattle
+  let netT = 0;
   let slowMo = 1.0;
+  let shotClock = 24; // LED shot clock shown on the backboard unit
 
   // Shootout tracking
   let rackIndex = 0;
   let ballInRack = 0;
   let rackResults = [];
+  let bonusRack = false; // Deep Range Starry Money Rack unlocked by clearing all 5 racks
+  let starMakes = 0;
+  const TOTAL_RACKS = 6; // 5 arc racks + bonus Deep Range Money Rack
+
+  function isStarShot() {
+    return mode === "shootout" && rackIndex === 5;
+  }
+  function isMoneyShot() {
+    return mode === "shootout" && rackIndex < 5 && ballInRack === 4;
+  }
+  function rackLabel(i) {
+    return i >= 5 ? "DEEP RANGE · MONEY RACK" : RACKS[Math.min(i, 4)].name;
+  }
 
   // Buzzer-Beater tracking
   let buzzerRound = 1;
@@ -160,8 +176,9 @@ window.KayhiGame = (() => {
     let half = diff.sweetHalf;
     if (activeBoosts.has("glacier-rush")) half *= 1.25;
     // Slight tightening on Money Balls or hot streaks for real skill ceiling
-    const isMoney = mode === "shootout" && ballInRack === 4;
+    const isMoney = isMoneyShot();
     if (isMoney || onFire) half *= 0.91;
+    if (isStarShot()) half *= 0.86; // deep range is tougher
     // Wide-open bonus window after pump-faking #24!
     if (mode === "buzzer" && defender.fakedTimer > 0) half *= 1.22;
     return Math.max(0.036, half);
@@ -221,6 +238,8 @@ window.KayhiGame = (() => {
   function updateScoreboardHUD() {
     el.sbScore.textContent = score;
     el.sbClock.textContent = Math.max(0, clock).toFixed(1);
+    el.scoreboardPlate.classList.toggle("on-fire", onFire && screen === "playing");
+    el.scoreboardPlate.classList.toggle("horn-flash", buzzerFlash > 0);
 
     // Clutch Time glow
     el.scoreboardPlate.classList.toggle("clutch-active", clutchActive);
@@ -232,14 +251,15 @@ window.KayhiGame = (() => {
       el.rackBar.classList.remove("hidden");
       el.buzzerBar.classList.add("hidden");
       el.btnPumpFake.classList.add("hidden");
-      const rack = RACKS[Math.min(rackIndex, RACKS.length - 1)];
-      el.rackName.textContent = rack.name;
-      el.rackCounter.textContent = `RACK ${Math.min(rackIndex + 1, 5)}/5`;
+      el.rackName.textContent = rackLabel(rackIndex);
+      el.rackCounter.textContent = rackIndex >= 5 ? "★ 3 PTS" : `RACK ${Math.min(rackIndex + 1, 5)}/5`;
+      el.rackBar.classList.toggle("bonus-rack", rackIndex >= 5);
       el.rackPips.innerHTML = "";
       for (let i = 0; i < 5; i++) {
         const pip = document.createElement("span");
         pip.className = "pip";
-        if (i === 4) pip.classList.add("money");
+        if (i === 4 && rackIndex < 5) pip.classList.add("money");
+        if (rackIndex >= 5) pip.classList.add("star");
         if (i < rackResults.length) pip.classList.add(rackResults[i]);
         else if (i === ballInRack && rackIndex < 5) pip.classList.add("current");
         el.rackPips.appendChild(pip);
@@ -254,6 +274,7 @@ window.KayhiGame = (() => {
       el.rivalMatchup.textContent = `KAYHI ${kayhiScore} · ${currentRival.short} ${rivalScore}`;
       el.buzzerRound.textContent = `ROUND ${buzzerRound}`;
     }
+    paintLedScoreboard();
   }
 
   function renderActiveBoostsHUD() {
@@ -324,6 +345,9 @@ window.KayhiGame = (() => {
       rackIndex = 0;
       ballInRack = 0;
       rackResults = [];
+      bonusRack = false;
+      starMakes = 0;
+      shotClock = 24;
       const baseClock = 60.0 - (pressure.clockPenalty || 0);
       clock = baseClock + (activeBoosts.has("king-tide") ? 10.0 : 0);
       clockRunning = true;
@@ -394,7 +418,7 @@ window.KayhiGame = (() => {
   // ===== SHOOTING CONTROLS =====
   function beginCharge() {
     if (screen !== "playing" || roundEnded || waitingNextBuzzer) return;
-    if (mode === "shootout" && rackIndex >= 5) return;
+    if (mode === "shootout" && rackIndex >= TOTAL_RACKS) return;
     if (balls.some((b) => b.phase === "flight" && b.t < 0.32)) return;
     if (mode === "buzzer" && balls.some((b) => b.phase === "flight")) return;
 
@@ -425,7 +449,8 @@ window.KayhiGame = (() => {
 
     const layout = getLayout();
     const diff = Data.getDifficulty();
-    const isMoney = mode === "shootout" && ballInRack === 4;
+    const isMoney = isMoneyShot();
+    const isStar = isStarShot();
     const err = Math.abs(charge - sweetCenter);
     const softRim = activeBoosts.has("honey-oat");
 
@@ -473,6 +498,7 @@ window.KayhiGame = (() => {
       rStart: 15.5 * layout.scale,
       rEnd: 11.2 * layout.scale,
       isMoney,
+      isStar,
       onFire,
       outcome,
       contested,
@@ -500,7 +526,16 @@ window.KayhiGame = (() => {
           rackIndex++;
           ballInRack = 0;
           rackResults = [];
-          if (rackIndex < 5) {
+          if (rackIndex === 5 && clock > 0.5) {
+            // All 5 arc racks cleared with time left: bonus Deep Range Starry Money Rack!
+            bonusRack = true;
+            targetCamX = 0.0;
+            shiftSweetSpot(false);
+            Audio.playUnlock();
+            showCallout("★ BONUS DEEP RANGE MONEY RACK · 3 PTS!", "fire");
+          } else if (rackIndex === 5) {
+            rackIndex = TOTAL_RACKS;
+          } else if (rackIndex < 5) {
             targetCamX = RACKS[rackIndex].camX;
             shiftSweetSpot(false);
             Audio.playDribble();
@@ -600,7 +635,9 @@ window.KayhiGame = (() => {
       b.y = layout.hoop.y + 4;
       b.vx = (Math.random() - 0.5) * 28;
       b.vy = 180;
-      netWave = 1.0;
+      netWave = b.outcome === "swish" ? 1.0 : 0.8;
+      netKind = b.outcome === "swish" ? "swish" : "rim";
+      netT = 0;
 
       makes++;
       streak++;
@@ -614,7 +651,7 @@ window.KayhiGame = (() => {
 
       const pts =
         mode === "shootout"
-          ? (b.isMoney ? 2 : 1) + (onFire ? 1 : 0)
+          ? (b.isStar ? 3 : b.isMoney ? 2 : 1) + (onFire ? 1 : 0)
           : 3 + (b.wideOpen || b.contested ? 1 : 0) + (onFire ? 1 : 0);
       score += pts;
       crowdExcitement = Math.min(1.0, crowdExcitement + (clutchActive ? 0.75 : 0.55));
@@ -624,14 +661,16 @@ window.KayhiGame = (() => {
       Audio.playSwish(b.isMoney, onFire);
       Audio.playCrowdCheer(b.isMoney || onFire || clutchActive || mode === "buzzer");
 
-      spawnParticles(layout.hoop.x, layout.hoop.y + 10, b.isMoney || mode === "buzzer" ? 28 : 16, [
-        "#fde047", "#f5b922", "#faf6ef", "#7d1b35"
-      ]);
+      spawnParticles(layout.hoop.x, layout.hoop.y + 10, b.isStar ? 36 : b.isMoney || mode === "buzzer" ? 28 : 16,
+        b.isStar ? ["#93c5fd", "#f8fafc", "#fde047", "#dc2626"] : ["#fde047", "#f5b922", "#faf6ef", "#7d1b35"]);
+      if (onFire && streak % 3 === 0) Audio.playCrowdRoar();
 
       if (mode === "shootout") {
         if (b.shotRackIndex === rackIndex) rackResults.push("made");
+        if (b.isStar) starMakes++;
         if (!onFire || streak > fireThreshold) {
-          if (b.isMoney) showCallout(`💰 MONEY BALL +${pts}!`);
+          if (b.isStar) { showCallout(`★ STARRY BALL +${pts}!`, "fire"); }
+          else if (b.isMoney) showCallout(`MONEY BALL +${pts}!`);
           else if (b.outcome === "swish") showCallout(`SWISH! +${pts}`);
           else showCallout(`SHOOTER'S ROLL! +${pts}`);
         }
@@ -660,6 +699,9 @@ window.KayhiGame = (() => {
       streak = 0;
       onFire = false;
       Audio.playRimClank();
+      netWave = 0.7;
+      netKind = "rim";
+      netT = 0;
 
       if (mode === "shootout") {
         if (b.shotRackIndex === rackIndex) rackResults.push("missed");
@@ -709,7 +751,7 @@ window.KayhiGame = (() => {
     st.kingPoints += earned;
     Data.saveState();
 
-    el.summaryBadge.textContent = mode === "shootout" ? "3-POINT SHOOTOUT COMPLETE" : "BUZZER-BEATER FINAL";
+    el.summaryBadge.textContent = mode === "shootout" ? "3-POINT CONTEST COMPLETE" : "BUZZER-BEATER FINAL";
     el.summaryTitle.textContent =
       score >= 25 ? "STAHL #11 OWNS THE ARC!" :
       score >= 12 ? "HOT SHOOTING, SHANE!" : "KEEP SHOOTING, #11!";
@@ -733,10 +775,59 @@ window.KayhiGame = (() => {
     } else {
       el.summaryHint.textContent = "♛ Legend of Southeast Alaska!";
     }
+    if (mode === "shootout" && bonusRack) {
+      el.summaryHint.textContent = `★ Bonus Deep Range Money Rack: ${starMakes} Starry Ball${starMakes === 1 ? "" : "s"} made! ` + el.summaryHint.textContent;
+    }
 
     syncUI();
     updateScoreboardHUD();
     el.summaryModal.classList.remove("hidden");
+  }
+
+  // ===== LED 7-SEGMENT OVERHEAD SCOREBOARD DIGITS =====
+  const ledCanvases = {};
+  ["sbScore", "sbClock", "sbStreak"].forEach((id) => {
+    const span = el[id];
+    const c = document.createElement("canvas");
+    c.className = "led-digits";
+    c.setAttribute("aria-hidden", "true");
+    span.appendChild(c);
+    ledCanvases[id] = c;
+  });
+  function paintLed(id, color) {
+    const span = el[id];
+    const c = ledCanvases[id];
+    if (c.parentNode !== span) span.appendChild(c);
+    const first = span.childNodes[0];
+    const text = (first && first.nodeType === 3 ? first.nodeValue : span.textContent).trim();
+    const fs = parseFloat(getComputedStyle(span).fontSize) || 26;
+    const h = Math.round(fs * 0.92);
+    const chars = text.length || 1;
+    const w = Math.round(chars * h * 0.62 + h * 0.3);
+    const d = Math.min(window.devicePixelRatio || 1, 2);
+    if (c.width !== Math.round(w * d) || c.height !== Math.round(h * 1.25 * d)) {
+      c.width = Math.round(w * d);
+      c.height = Math.round(h * 1.25 * d);
+      c.style.width = w + "px";
+      c.style.height = Math.round(h * 1.25) + "px";
+    }
+    const g = c.getContext("2d");
+    g.setTransform(d, 0, 0, d, 0, 0);
+    g.clearRect(0, 0, w, h * 1.25);
+    if (/^[0-9.\- ]+$/.test(text)) {
+      Art.drawSegText(g, text, w / 2, h * 0.625, h, color, { glow: h * 0.3 });
+      c.style.display = "";
+      span.classList.add("led-on");
+    } else {
+      c.style.display = "none";
+      span.classList.remove("led-on");
+    }
+  }
+  function paintLedScoreboard() {
+    const flash = buzzerFlash > 0 && Math.sin(buzzerFlash * 40) < 0;
+    paintLed("sbScore", "#ffb703");
+    paintLed("sbClock", flash ? "#5a0d0d" : clock <= 10 && mode === "shootout" ? "#ff3b30" : "#ff4530");
+    paintLed("sbStreak", onFire ? "#ff7a18" : "#ffc233");
   }
 
   // ===== MAIN LOOP =====
@@ -752,7 +843,8 @@ window.KayhiGame = (() => {
     if (buzzerFlash > 0) buzzerFlash = Math.max(0, buzzerFlash - rawDt * 1.1);
     if (shakeTime > 0) shakeTime = Math.max(0, shakeTime - rawDt);
     if (crowdExcitement > 0.14) crowdExcitement = Math.max(0.14, crowdExcitement - rawDt * 0.25);
-    if (netWave > 0) netWave = Math.max(0, netWave - rawDt * 2.1);
+    if (netWave > 0) netWave = Math.max(0, netWave - rawDt * (netKind === "rim" ? 1.5 : 1.25));
+    if (netWave > 0) netT += rawDt;
 
     const diff = Data.getDifficulty();
     const court = Data.getCourt();
@@ -776,6 +868,8 @@ window.KayhiGame = (() => {
     // Clock, Clutch Pressure & Defender Closeout
     if (screen === "playing" && clockRunning) {
       clock -= rawDt;
+      shotClock -= rawDt;
+      if (shotClock <= 0) shotClock += 24;
 
       // Detect CLUTCH TIME (final 10s Shootout, final 2.5s Buzzer-Beater)
       const nowClutch = mode === "shootout" ? clock <= 10.0 : clock <= 2.5;
@@ -800,6 +894,7 @@ window.KayhiGame = (() => {
 
       if (clock <= 0) {
         clock = 0;
+        shotClock = 0;
         clockRunning = false;
         buzzerFlash = 1.0;
         Audio.playBuzzer();
@@ -882,7 +977,7 @@ window.KayhiGame = (() => {
 
     if (screen === "playing" && mode === "shootout" && !roundEnded) {
       const noFlying = !balls.some((b) => b.phase === "flight");
-      if ((rackIndex >= 5 && noFlying) || (clock <= 0 && noFlying)) {
+      if ((rackIndex >= TOTAL_RACKS && noFlying) || (clock <= 0 && noFlying)) {
         slowMo = 1.0;
         finishRound();
       }
@@ -920,18 +1015,19 @@ window.KayhiGame = (() => {
     Art.drawCourt(ctx, W, H, layout.horizonY, court, camX);
 
     // 3. Hoop Back
-    Art.drawHoopBack(ctx, layout.hoop, Math.max(0, clock).toFixed(1), buzzerFlash, court);
+    const shotClockText = mode === "buzzer" ? Math.max(0, clock).toFixed(1) : String(Math.max(0, Math.ceil(shotClock - 0.0001)));
+    Art.drawHoopBack(ctx, layout.hoop, shotClockText, buzzerFlash, court);
 
     // 4. Descending Balls
     balls.forEach((b) => {
       if (b.phase === "drop" || (b.phase === "flight" && b.t > 0.78)) {
         const r = b.phase === "flight" ? b.rStart + (b.rEnd - b.rStart) * b.t : b.rEnd;
-        Art.drawBall(ctx, b.x, b.y, r, b.rot, b.isMoney, b.onFire);
+        Art.drawBall(ctx, b.x, b.y, r, b.rot, b.isMoney, b.onFire, b.isStar);
       }
     });
 
-    // 5. Hoop Front
-    Art.drawHoopFront(ctx, layout.hoop, netWave);
+    // 5. Hoop Front (animated rope-mesh net: swish ripple vs rim rattle)
+    Art.drawHoopFront(ctx, layout.hoop, { amp: netWave, kind: netKind, t: netT });
 
     // 6. Buzzer-Beater Closing-Out Rival Defender (#24) — flies past when pump-faked!
     if (mode === "buzzer" && defender.active && screen === "playing") {
@@ -947,17 +1043,28 @@ window.KayhiGame = (() => {
       Art.drawDefender(ctx, dx, dy, dScale, currentRival, defender.jumpH);
     }
 
-    // 7. Chrome Ball Rack
-    if (mode === "shootout" && screen === "playing" && rackIndex < 5) {
+    // 6b. Five realistic rack stands set along the 3-point arc (shootout)
+    if (mode === "shootout" && (screen === "playing" || screen === "summary")) {
+      const stands = RACKS.map((rk, i) => {
+        let state = i < rackIndex ? "done" : i === rackIndex ? "current" : "todo";
+        let left = i < rackIndex ? 0 : i === rackIndex ? Math.max(0, 5 - ballInRack) : 5;
+        if (rackIndex >= 5) { state = "done"; left = 0; }
+        return { camX: rk.camX, ballsLeft: left, money: true, star: false, state };
+      });
+      Art.drawArcRackStands(ctx, W, H, layout.horizonY, camX, stands, simTime);
+    }
+
+    // 7. Chrome Ball Rack beside Shane (Money Ball / Starry Balls waiting)
+    if (mode === "shootout" && screen === "playing" && rackIndex < TOTAL_RACKS) {
       const rackSide = camX > 0.2 ? -1 : 1;
       const remaining = Math.max(0, 5 - ballInRack - 1);
-      Art.drawBallRack(ctx, layout.shaneX + rackSide * 86 * layout.scale, layout.shaneY - 8 * layout.scale, layout.scale, remaining);
+      Art.drawBallRack(ctx, layout.shaneX + rackSide * 86 * layout.scale, layout.shaneY - 8 * layout.scale, layout.scale, remaining, { star: rackIndex === 5 });
     }
 
     // 8. Shane Stahl #11
-    const isHolding = screen === "playing" && !balls.some((b) => b.phase === "flight" && b.t < 0.35) && !(mode === "shootout" && rackIndex >= 5);
-    const holdingMoney = mode === "shootout" && ballInRack === 4;
-    Art.drawShane(ctx, layout.shaneX, layout.shaneY, layout.scale, shaneAnim, Data.state.jerseyMode, kick, isHolding, holdingMoney, onFire);
+    const isHolding = screen === "playing" && !balls.some((b) => b.phase === "flight" && b.t < 0.35) && !(mode === "shootout" && rackIndex >= TOTAL_RACKS);
+    const holdingMoney = isMoneyShot();
+    Art.drawShane(ctx, layout.shaneX, layout.shaneY, layout.scale, shaneAnim, Data.state.jerseyMode, kick, isHolding, holdingMoney, onFire, isStarShot());
 
     // 9. Broadcast Shot Meter (always gently previewed when charging, with shifting green zone!)
     if (screen === "playing") {
@@ -977,7 +1084,7 @@ window.KayhiGame = (() => {
     balls.forEach((b) => {
       if (b.phase === "rebound" || (b.phase === "flight" && b.t <= 0.78)) {
         const r = b.phase === "flight" ? b.rStart + (b.rEnd - b.rStart) * b.t : b.rEnd * 1.05;
-        Art.drawBall(ctx, b.x, b.y, r, b.rot, b.isMoney, b.onFire);
+        Art.drawBall(ctx, b.x, b.y, r, b.rot, b.isMoney, b.onFire, b.isStar);
       }
     });
 
@@ -1294,10 +1401,14 @@ window.KayhiGame = (() => {
       streak,
       clock,
       clutchActive,
-      sweetCenter: targetSweetCenter,
+      charge,
+      chargeDir,
+      sweetCenter,
       sweetHalf,
       rackIndex,
       ballInRack,
+      bonusRack,
+      starMakes,
       defender: { ...defender },
       kingPoints: Data.state.kingPoints
     })

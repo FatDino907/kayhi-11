@@ -30,6 +30,21 @@ window.KayhiAudio = (() => {
     const c = ensureCtx();
     if (!c) return;
     const now = c.currentTime;
+    // Leather slap transient: short filtered noise burst on top of the body thump
+    if (noiseBuf) {
+      const src = c.createBufferSource();
+      src.buffer = noiseBuf;
+      const lp = c.createBiquadFilter();
+      lp.type = "lowpass";
+      lp.frequency.setValueAtTime(1400, now);
+      lp.frequency.exponentialRampToValueAtTime(300, now + 0.05);
+      const ng = c.createGain();
+      ng.gain.setValueAtTime(0.22, now);
+      ng.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+      src.connect(lp).connect(ng).connect(c.destination);
+      src.start(now);
+      src.stop(now + 0.07);
+    }
     const osc = c.createOscillator();
     const gain = c.createGain();
     osc.type = "triangle";
@@ -177,10 +192,67 @@ window.KayhiAudio = (() => {
     });
   }
 
+  function playCrowdRoar() {
+    const c = ensureCtx();
+    if (!c || !noiseBuf) return;
+    const now = c.currentTime;
+    // Big gym roar: two detuned crowd-noise bands swelling and rolling off, plus stomps
+    [[700, 1300, 0.0], [1100, 1800, 0.08]].forEach(([f0, f1, delay]) => {
+      const src = c.createBufferSource();
+      src.buffer = noiseBuf;
+      src.loop = true;
+      const filt = c.createBiquadFilter();
+      filt.type = "bandpass";
+      filt.frequency.setValueAtTime(f0, now + delay);
+      filt.frequency.linearRampToValueAtTime(f1, now + delay + 0.5);
+      filt.Q.value = 0.7;
+      const g = c.createGain();
+      g.gain.setValueAtTime(0.001, now + delay);
+      g.gain.linearRampToValueAtTime(0.2, now + delay + 0.25);
+      g.gain.setValueAtTime(0.18, now + delay + 0.8);
+      g.gain.exponentialRampToValueAtTime(0.001, now + delay + 1.6);
+      src.connect(filt).connect(g).connect(c.destination);
+      src.start(now + delay);
+      src.stop(now + delay + 1.7);
+    });
+    for (let i = 0; i < 4; i++) {
+      const t = now + 0.3 + i * 0.22;
+      const o = c.createOscillator();
+      const g = c.createGain();
+      o.type = "sine";
+      o.frequency.setValueAtTime(90, t);
+      o.frequency.exponentialRampToValueAtTime(40, t + 0.12);
+      g.gain.setValueAtTime(0.16, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+      o.connect(g).connect(c.destination);
+      o.start(t);
+      o.stop(t + 0.15);
+    }
+  }
+
   function playBuzzer() {
     const c = ensureCtx();
     if (!c) return;
     const now = c.currentTime;
+    // Arena horn: buzzy reed through a horn-shaped bandpass with a quick attack
+    const horn = c.createBiquadFilter();
+    horn.type = "bandpass";
+    horn.frequency.value = 620;
+    horn.Q.value = 1.4;
+    const hg = c.createGain();
+    hg.gain.setValueAtTime(0.001, now);
+    hg.gain.linearRampToValueAtTime(0.26, now + 0.03);
+    hg.gain.setValueAtTime(0.24, now + 0.8);
+    hg.gain.exponentialRampToValueAtTime(0.001, now + 1.05);
+    horn.connect(hg).connect(c.destination);
+    [116.54, 117.6, 233.08].forEach((freq) => {
+      const o = c.createOscillator();
+      o.type = "sawtooth";
+      o.frequency.setValueAtTime(freq, now);
+      o.connect(horn);
+      o.start(now);
+      o.stop(now + 1.08);
+    });
     [138.59, 146.83, 277.18].forEach((freq) => {
       const osc = c.createOscillator();
       const gain = c.createGain();
@@ -269,6 +341,7 @@ window.KayhiAudio = (() => {
     playCrowdCheer,
     playPepStinger,
     playBuzzer,
+    playCrowdRoar,
     playBlock,
     playPumpFake,
     playUnlock

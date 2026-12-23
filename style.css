@@ -1147,3 +1147,77 @@ html, body {
   border-color: rgba(46, 204, 113, 0.8);
   color: #d4ffe5;
 }
+
+/* ===== v8: Overhead LED gym scoreboard styling ===== */
+.scoreboard-plate {
+  position: relative;
+  border-radius: 9px;
+  padding: 6px 14px 7px;
+  background:
+    radial-gradient(circle at 50% 0%, rgba(255, 255, 255, 0.06), transparent 60%),
+    linear-gradient(180deg, #1c1c20 0%, #0a0a0c 55%, #050506 100%);
+  border: 2px solid #3f3f46;
+  box-shadow:
+    0 0 0 1px #09090b,
+    0 8px 22px rgba(0, 0, 0, 0.65),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 -2px 6px rgba(0, 0, 0, 0.8);
+}
+.scoreboard-plate::before,
+.scoreboard-plate::after {
+  content: "";
+  position: absolute;
+  top: -14px;
+  width: 3px;
+  height: 14px;
+  background: linear-gradient(90deg, #52525b, #d4d4d8, #3f3f46);
+}
+.scoreboard-plate::before { left: 22%; }
+.scoreboard-plate::after { right: 22%; }
+.sb-label {
+  color: #f5b922;
+  text-shadow: 0 0 6px rgba(245, 185, 34, 0.35);
+}
+.sb-val.led-on {
+  color: transparent !important;
+  text-shadow: none !important;
+}
+.led-digits {
+  display: block;
+  margin: 1px auto 0;
+}
+.sb-divider {
+  background: linear-gradient(180deg, transparent, rgba(255, 255, 255, 0.28), transparent);
+}
+.scoreboard-plate.on-fire {
+  border-color: #fb923c;
+  animation: fireShimmer 0.9s ease-in-out infinite alternate;
+}
+@keyframes fireShimmer {
+  from { box-shadow: 0 0 0 1px #09090b, 0 0 10px rgba(251, 146, 60, 0.45), inset 0 0 10px rgba(234, 88, 12, 0.25); }
+  to { box-shadow: 0 0 0 1px #09090b, 0 0 26px rgba(253, 186, 116, 0.85), inset 0 0 18px rgba(239, 68, 68, 0.4); }
+}
+.scoreboard-plate.horn-flash {
+  animation: hornFlash 0.16s steps(2, end) infinite;
+}
+@keyframes hornFlash {
+  from { border-color: #ef4444; box-shadow: 0 0 0 1px #09090b, 0 0 28px rgba(239, 68, 68, 0.95); }
+  to { border-color: #7f1d1d; box-shadow: 0 0 0 1px #09090b, 0 0 6px rgba(239, 68, 68, 0.3); }
+}
+.pip.money {
+  background: linear-gradient(135deg, #b91c1c 0 38%, #f8fafc 38% 62%, #1d4ed8 62% 100%);
+  border-color: #f8fafc;
+}
+.pip.star {
+  background: radial-gradient(circle at 40% 35%, #60a5fa, #1e3a8a);
+  border-color: #fde047;
+}
+.rack-bar.bonus-rack {
+  border-color: rgba(147, 197, 253, 0.75);
+  box-shadow: 0 0 14px rgba(59, 130, 246, 0.45);
+}
+.rack-bar.bonus-rack .rack-name { color: #bfdbfe; }
+.rack-name, .rack-counter { white-space: nowrap; }
+@media (max-width: 640px) {
+  .rack-bar.bonus-rack { gap: 7px; padding: 5px 10px; font-size: 10px; }
+}
